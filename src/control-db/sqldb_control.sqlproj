@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  sqldb_control - control framework (metadata-driven orchestration) for Fabric SQL database.
+  Target platform: SQL database in Fabric (SqlDbFabricDatabaseSchemaProvider) - Azure SQL engine:
+  enforced constraints, recursive CTEs, nvarchar, SEQUENCE, triggers are all available here.
+  Build:  dotnet build sqldb_control.sqlproj -c Release  ->  bin/Release/sqldb_control.dacpac
+  Seed:   seed/control_seed_fuel.sql (run by deploy/sql/deploy_sql.*)
+-->
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.3.0" />
+  <PropertyGroup>
+    <Name>sqldb_control</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.SqlDbFabricDatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CI</ModelCollation>
+    <TreatTSqlWarningsAsErrors>False</TreatTSqlWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Build Remove="seed/**/*.sql" />
+    <None Include="seed/**/*.sql" />
+  </ItemGroup>
+</Project>

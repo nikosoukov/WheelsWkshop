@@ -1,0 +1,77 @@
+# =============================================================================
+# Azure DevOps equivalent of .github/workflows/fabric-deploy.yml (illustrative).
+# Prerequisites:
+#   * Service connection "sc-fabric-deploy" (Azure Resource Manager, workload identity federation,
+#     scope: no subscription or the deployment SP's subscription) for the deployment service principal.
+#   * Environments "fabric-DEV" and "fabric-QA"; add an Approvals check on fabric-QA.
+#   * Self-hosted agent pool "fabric-vnet-pool" inside the approved VNet (workspace private links).
+# =============================================================================
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [src/*, deploy/*, config/*, tests/*, azure-pipelines/*]
+
+pr: none
+
+variables:
+  pythonVersion: "3.11"
+
+stages:
+  - stage: Build
+    displayName: Build dacpacs + lint
+    jobs:
+      - job: build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: 8.0.x
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(pythonVersion)
+          - script: |
+              pip install PyYAML
+              python tests/lint_kit.py
+              python deploy/cicd/generate_parameter_files.py --check
+            displayName: Lint kit
+          - script: |
+              dotnet build src/wh-gold/wh_gold.sqlproj -c Release
+              dotnet build src/control-db/sqldb_control.sqlproj -c Release
+              dotnet build src/writeback-db/sqldb_writeback.sqlproj -c Release
+            displayName: Build SQL projects (incl. writeback db)
+          - task: CopyFiles@2
+            inputs:
+              SourceFolder: $(Build.SourcesDirectory)/src
+              Contents: |
+                wh-gold/bin/Release/*.dacpac
+                control-db/bin/Release/sqldb_control.dacpac
+                writeback-db/bin/Release/sqldb_writeback.dacpac
+              TargetFolder: $(Build.ArtifactStagingDirectory)/dacpacs
+          - publish: $(Build.ArtifactStagingDirectory)/dacpacs
+            artifact: dacpacs
+
+  - stage: DEV
+    displayName: Deploy DEV
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - template: templates/deploy-env.yml
+        parameters:
+          envName: DEV
+          adoEnvironment: fabric-DEV
+          serviceConnection: sc-fabric-deploy   # must be a literal (resolved at compile time)
+
+  - stage: QA
+    displayName: Deploy QA (approval on environment fabric-QA)
+    dependsOn: DEV
+    condition: succeeded()
+    jobs:
+      - template: templates/deploy-env.yml
+        parameters:
+          envName: QA
+          adoEnvironment: fabric-QA
+          serviceConnection: sc-fabric-deploy

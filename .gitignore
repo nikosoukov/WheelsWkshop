@@ -1,0 +1,13 @@
+# build output
+bin/
+obj/
+*.dacpac
+# generated per environment by deploy/bootstrap/bootstrap_fabric.py (ids only, no secrets) - commit if your policy allows
+config/resolved.*.json
+!config/resolved.example.json
+# python
+__pycache__/
+*.pyc
+.venv/
+# fabric-cicd logs
+fabric_cicd.error.log

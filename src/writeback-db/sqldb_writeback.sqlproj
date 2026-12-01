@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  sqldb_writeback - writeback target for Bronze -> SQL (schemas wb, wb_stg). Illustrative; validate in DEV.
+
+  ONE dacpac, TWO targets (default first):
+    1. SQL database in Fabric  sqldb_writeback in {ENV}-Shared-INGESTION-ENGINE   (DSP below, no extra flag)
+    2. Azure SQL Database Hyperscale (deploy/azure/writeback_hyperscale.bicep)  -> publish with
+       /p:AllowIncompatiblePlatform=True (SqlPackage refuses a platform mismatch without it).
+  The T-SQL stays inside the subset both engines share (no Fabric-only or Azure-only features), and also runs on
+  SQL Server 2017+ (CONCAT_WS, DATEDIFF_BIG, HASHBYTES SHA2_256) for the on-premises low-code path.
+
+  Build:   dotnet build sqldb_writeback.sqlproj -c Release  ->  bin/Release/sqldb_writeback.dacpac
+  Publish: deploy/sql/deploy_sql.sh <ENV> --target sqldb_writeback   (or deploy_sql.ps1 -Target sqldb_writeback)
+  Grants:  post-deploy/grant_writeback_identity.sql (run by deploy_sql.*, needs an Entra admin connection)
+-->
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.3.0" />
+  <PropertyGroup>
+    <Name>sqldb_writeback</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.SqlDbFabricDatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CI</ModelCollation>
+    <TreatTSqlWarningsAsErrors>False</TreatTSqlWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Build Remove="Scripts/**/*.sql" />
+    <Build Remove="seed/**/*.sql" />
+    <Build Remove="post-deploy/**/*.sql" />
+    <None Include="Scripts/**/*.sql" />
+    <None Include="seed/**/*.sql" />
+    <None Include="post-deploy/**/*.sql" />
+    <PostDeploy Include="Scripts/PostDeployment.sql" />
+  </ItemGroup>
+</Project>

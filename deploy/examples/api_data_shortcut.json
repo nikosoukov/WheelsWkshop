@@ -1,0 +1,12 @@
+{
+  "_comment": "ILLUSTRATIVE body for POST https://api.fabric.microsoft.com/v1/workspaces/{consumerWorkspaceId}/items/{consumerLakehouseId}/shortcuts?shortcutConflictPolicy=CreateOrOverwrite - read-only shortcut from each environment to API data landed ONCE in a DATA workspace. Replace the <...> ids; remove this _comment key before sending.",
+  "path": "Tables/api",
+  "name": "fuel_price_index",
+  "target": {
+    "oneLake": {
+      "workspaceId": "<PROD_SHARED_MIRRORED_DATA_WORKSPACE_ID>",
+      "itemId": "<LH_API_LANDING_ITEM_ID>",
+      "path": "Tables/api/fuel_price_index"
+    }
+  }
+}

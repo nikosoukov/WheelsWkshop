@@ -1,0 +1,6 @@
+# Python 3.11 recommended. Pin ranges validated against the docs as of 2026-11.
+azure-identity>=1.19,<2
+requests>=2.32,<3
+PyYAML>=6.0,<7
+pyodbc>=5.1,<6          # needs "ODBC Driver 18 for SQL Server" installed on the machine/runner
+fabric-cicd>=1.4,<2     # 1.4.0 = latest release when this kit was written

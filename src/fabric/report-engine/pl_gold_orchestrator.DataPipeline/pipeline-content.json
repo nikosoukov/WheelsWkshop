@@ -1,0 +1,419 @@
+{
+  "properties": {
+    "description": "Gold orchestrator (illustrative): run_start -> refresh lh_silver_sc SQL endpoint metadata -> waves (sequential) -> run_end -> semantic model refresh. Dependencies come from sqldb_control, not from this JSON.",
+    "activities": [
+      {
+        "name": "lkp_run_start",
+        "description": "Creates ctl.run + Pending ctl.run_step rows with waves; returns run_id, max_wave, source_tables_csv.",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "FabricSqlDatabaseSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_run_start]",
+            "storedProcedureParameters": {
+              "cadence_group": {
+                "value": {
+                  "value": "@pipeline().parameters.cadence_group",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "triggered_by": {
+                "value": {
+                  "value": "@concat(pipeline().Pipeline, ' / ', pipeline().TriggerType)",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "run_mode": {
+                "value": {
+                  "value": "@pipeline().parameters.run_mode",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "pipeline_run_id": {
+                "value": {
+                  "value": "@pipeline().RunId",
+                  "type": "Expression"
+                },
+                "type": "String"
+              }
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "datasetSettings": {
+            "annotations": [],
+            "connectionSettings": {
+              "name": "sqldb_control",
+              "properties": {
+                "annotations": [],
+                "type": "FabricSqlDatabase",
+                "typeProperties": {
+                  "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                  "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                },
+                "externalReferences": {
+                  "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                }
+              }
+            },
+            "type": "FabricSqlDatabaseTable",
+            "schema": []
+          },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "nb_refresh_sql_endpoint",
+        "description": "FIRST step of every Gold run: refresh lh_silver_sc SQL endpoint metadata for the tables this run reads; fails the run if a table sync fails.",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "lkp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "7a1c0c01-0000-4000-8000-0000000000b1",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "tables_csv": {
+              "value": {
+                "value": "@activity('lkp_run_start').output.firstRow.source_tables_csv",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "run_id": {
+              "value": {
+                "value": "@activity('lkp_run_start').output.firstRow.run_id",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "sp_run_end_on_refresh_failure",
+        "description": "Closes the run as Failed when the metadata refresh fails (nothing ran).",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [
+          {
+            "activity": "nb_refresh_sql_endpoint",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@activity('lkp_run_start').output.firstRow.run_id",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "status": {
+              "value": "Failed",
+              "type": "String"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('SQL endpoint metadata refresh failed: ', activity('nb_refresh_sql_endpoint').error.message)",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "connectionSettings": {
+          "name": "sqldb_control",
+          "properties": {
+            "annotations": [],
+            "type": "FabricSqlDatabase",
+            "typeProperties": {
+              "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+              "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+            },
+            "externalReferences": {
+              "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+            }
+          }
+        }
+      },
+      {
+        "name": "lkp_max_wave",
+        "description": "",
+        "type": "Lookup",
+        "dependsOn": [
+          {
+            "activity": "nb_refresh_sql_endpoint",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "FabricSqlDatabaseSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_get_max_wave]",
+            "storedProcedureParameters": {
+              "run_id": {
+                "value": {
+                  "value": "@activity('lkp_run_start').output.firstRow.run_id",
+                  "type": "Expression"
+                },
+                "type": "String"
+              }
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "datasetSettings": {
+            "annotations": [],
+            "connectionSettings": {
+              "name": "sqldb_control",
+              "properties": {
+                "annotations": [],
+                "type": "FabricSqlDatabase",
+                "typeProperties": {
+                  "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                  "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                },
+                "externalReferences": {
+                  "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                }
+              }
+            },
+            "type": "FabricSqlDatabaseTable",
+            "schema": []
+          },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "for_each_wave",
+        "description": "Waves run strictly in order; entities inside a wave run in parallel (child pipeline).",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "lkp_max_wave",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@range(1, int(activity('lkp_max_wave').output.firstRow.max_wave))",
+            "type": "Expression"
+          },
+          "isSequential": true,
+          "activities": [
+            {
+              "name": "exec_pl_gold_wave",
+              "description": "",
+              "type": "ExecutePipeline",
+              "dependsOn": [],
+              "policy": {
+                "secureInput": false
+              },
+              "typeProperties": {
+                "pipeline": {
+                  "referenceName": "7a1c0c01-0000-4000-8000-0000000000a2",
+                  "type": "PipelineReference"
+                },
+                "waitOnCompletion": true,
+                "parameters": {
+                  "run_id": {
+                    "value": "@activity('lkp_run_start').output.firstRow.run_id",
+                    "type": "Expression"
+                  },
+                  "wave": {
+                    "value": "@item()",
+                    "type": "Expression"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "lkp_run_end",
+        "description": "Runs whether waves succeeded or not; computes the final run status from ctl.run_step.",
+        "type": "Lookup",
+        "dependsOn": [
+          {
+            "activity": "for_each_wave",
+            "dependencyConditions": [
+              "Completed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "FabricSqlDatabaseSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_run_end]",
+            "storedProcedureParameters": {
+              "run_id": {
+                "value": {
+                  "value": "@activity('lkp_run_start').output.firstRow.run_id",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "message": {
+                "value": {
+                  "value": "@concat('Closed by ', pipeline().Pipeline, ' run ', pipeline().RunId)",
+                  "type": "Expression"
+                },
+                "type": "String"
+              }
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "datasetSettings": {
+            "annotations": [],
+            "connectionSettings": {
+              "name": "sqldb_control",
+              "properties": {
+                "annotations": [],
+                "type": "FabricSqlDatabase",
+                "typeProperties": {
+                  "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                  "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                },
+                "externalReferences": {
+                  "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                }
+              }
+            },
+            "type": "FabricSqlDatabaseTable",
+            "schema": []
+          },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "if_run_failed",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "lkp_run_end",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@equals(activity('lkp_run_end').output.firstRow.status, 'Failed')",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "fail_gold_run",
+              "type": "Fail",
+              "dependsOn": [],
+              "typeProperties": {
+                "message": {
+                  "value": "@concat('Gold run ', activity('lkp_run_end').output.firstRow.run_id, ' Failed: ', activity('lkp_run_end').output.firstRow.summary)",
+                  "type": "Expression"
+                },
+                "errorCode": "GOLD_RUN_FAILED"
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "refresh_sm_fuel",
+              "description": "Direct Lake reframe of sm_fuel after a good run.",
+              "type": "PBISemanticModelRefresh",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.01:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "method": "POST",
+                "groupId": "5ca1ab1e-0000-4000-8000-00000000b001",
+                "datasetId": "5ca1ab1e-0000-4000-8000-00000000b002",
+                "type": "Full",
+                "commitMode": "transactional",
+                "maxParallelism": 2,
+                "retryCount": 1,
+                "waitOnCompletion": true,
+                "operationType": "RefreshDataset"
+              },
+              "externalReferences": {
+                "connection": "5ca1ab1e-0000-4000-8000-0000000cc003"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "parameters": {
+      "cadence_group": {
+        "type": "string",
+        "defaultValue": "daily"
+      },
+      "run_mode": {
+        "type": "string",
+        "defaultValue": "normal"
+      }
+    },
+    "annotations": [
+      "wheels-fuel-e2e-kit",
+      "illustrative"
+    ]
+  }
+}

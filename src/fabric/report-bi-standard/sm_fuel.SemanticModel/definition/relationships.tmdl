@@ -1,0 +1,28 @@
+relationship rel_fact_fuel_txn_vehicle_sk
+	fromColumn: fact_fuel_txn.vehicle_sk
+	toColumn: dim_vehicle.vehicle_sk
+
+relationship rel_fact_fuel_txn_driver_sk
+	fromColumn: fact_fuel_txn.driver_sk
+	toColumn: dim_driver.driver_sk
+
+relationship rel_fact_fuel_txn_merchant_sk
+	fromColumn: fact_fuel_txn.merchant_sk
+	toColumn: dim_merchant.merchant_sk
+
+relationship rel_fact_fuel_txn_client_sk
+	fromColumn: fact_fuel_txn.client_sk
+	toColumn: dim_client.client_sk
+
+relationship rel_fact_fuel_txn_date_sk
+	fromColumn: fact_fuel_txn.date_sk
+	toColumn: dim_date.date_sk
+
+relationship rel_fact_asset_snapshot_vehicle_sk
+	fromColumn: fact_asset_snapshot.vehicle_sk
+	toColumn: dim_vehicle.vehicle_sk
+
+relationship rel_fact_asset_snapshot_client_sk
+	fromColumn: fact_asset_snapshot.client_sk
+	toColumn: dim_client.client_sk
+

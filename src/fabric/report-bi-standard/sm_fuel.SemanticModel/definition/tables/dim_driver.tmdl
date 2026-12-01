@@ -1,0 +1,37 @@
+/// SCD1 driver dimension. driver_name intentionally NOT in the model (it is masked in SQL; Direct Lake reads unmasked files).
+table dim_driver
+
+	column driver_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: driver_sk
+
+	column driver_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: driver_bk
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	column license_state
+		dataType: string
+		summarizeBy: none
+		sourceColumn: license_state
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition dim_driver = entity
+		mode: directLake
+		source
+			entityName: dim_driver
+			schemaName: masterdata
+			expressionSource: 'DirectLake - wh_gold'
+

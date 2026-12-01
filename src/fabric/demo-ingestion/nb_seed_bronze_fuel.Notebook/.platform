@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_seed_bronze_fuel",
+    "description": "DEMO TENANT ONLY: synthetic Bronze fuel transactions (CDF on) for the writeback demo: batch 1 = 50,000 rows; mutate = 30 new, 120 updated amounts, 15 deleted."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7a1c0c01-0000-4000-8000-0000000000b4"
+  }
+}

@@ -1,0 +1,52 @@
+# Deployment job template for ONE environment (Azure DevOps). Same steps as the GitHub reusable workflow.
+parameters:
+  - name: envName
+    type: string
+  - name: adoEnvironment
+    type: string
+  - name: serviceConnection
+    type: string
+
+jobs:
+  - deployment: deploy_${{ parameters.envName }}
+    displayName: Deploy ${{ parameters.envName }}
+    pool:
+      name: fabric-vnet-pool          # self-hosted agents inside the approved VNet
+    environment: ${{ parameters.adoEnvironment }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+            - download: current
+              artifact: dacpacs
+            - script: |
+                mkdir -p src/wh-gold/bin/Release src/control-db/bin/Release src/writeback-db/bin/Release
+                cp "$(Pipeline.Workspace)"/dacpacs/wh-gold/bin/Release/*.dacpac src/wh-gold/bin/Release/   # wh_gold + referenced lh_silver_sc
+                cp "$(Pipeline.Workspace)/dacpacs/control-db/bin/Release/sqldb_control.dacpac" src/control-db/bin/Release/
+                cp "$(Pipeline.Workspace)/dacpacs/writeback-db/bin/Release/sqldb_writeback.dacpac" src/writeback-db/bin/Release/
+              displayName: Place dacpacs
+            - task: UsePythonVersion@0
+              inputs:
+                versionSpec: "3.11"
+            - task: UseDotNet@2
+              inputs:
+                packageType: sdk
+                version: 8.0.x
+            - script: |
+                pip install -r deploy/requirements.txt
+                dotnet tool install --global microsoft.sqlpackage || dotnet tool update --global microsoft.sqlpackage
+                echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+              displayName: Install tools
+            - task: AzureCLI@2
+              displayName: Resolve IDs, deploy SQL (incl. writeback db), deploy items, smoke tests
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  python deploy/bootstrap/bootstrap_fabric.py --env ${{ parameters.envName }} --resolve-only
+                  bash deploy/sql/deploy_sql.sh ${{ parameters.envName }} --skip-build
+                  python deploy/cicd/deploy_items.py --env ${{ parameters.envName }} --credential cli
+                  python tests/run_smoke_tests.py --env ${{ parameters.envName }} --check-shortcuts --writeback

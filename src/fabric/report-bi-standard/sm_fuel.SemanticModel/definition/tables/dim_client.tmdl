@@ -1,0 +1,47 @@
+/// SCD1 client dimension.
+table dim_client
+
+	column client_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: client_sk
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	column client_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_name
+
+	column industry
+		dataType: string
+		summarizeBy: none
+		sourceColumn: industry
+
+	column hq_state
+		dataType: string
+		summarizeBy: none
+		sourceColumn: hq_state
+
+	column account_tier
+		dataType: string
+		summarizeBy: none
+		sourceColumn: account_tier
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition dim_client = entity
+		mode: directLake
+		source
+			entityName: dim_client
+			schemaName: masterdata
+			expressionSource: 'DirectLake - wh_gold'
+

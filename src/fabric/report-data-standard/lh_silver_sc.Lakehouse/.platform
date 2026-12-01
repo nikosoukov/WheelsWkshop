@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Lakehouse",
+    "displayName": "lh_silver_sc",
+    "description": "Read-only table shortcuts to lh_silver. MUST live in the same workspace as wh_gold (cross-database T-SQL is same-workspace only)."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7a1c0c01-0000-4000-8000-0000000000c2"
+  }
+}

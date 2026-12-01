@@ -1,0 +1,142 @@
+/// Transaction grain fact (wh_gold.fuel.fact_fuel_txn). Business logic computed once in Gold.
+table fact_fuel_txn
+
+	/// Same definition as rpt_fuel.v_fuel_spend_daily.fuel_spend (SUM(amount), deleted rows excluded).
+	measure 'Fuel Spend' = CALCULATE ( SUM ( fact_fuel_txn[amount] ), KEEPFILTERS ( fact_fuel_txn[is_deleted] = FALSE () ) )
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		displayFolder: Fuel
+
+	measure 'Gallons' = CALCULATE ( SUM ( fact_fuel_txn[gallons] ), KEEPFILTERS ( fact_fuel_txn[is_deleted] = FALSE () ) )
+		formatString: #,0.0
+		displayFolder: Fuel
+
+	measure 'Avg Price per Gallon' = DIVIDE ( [Fuel Spend], [Gallons] )
+		formatString: \$#,0.000
+		displayFolder: Fuel
+
+	measure 'Out-of-Network Spend' = CALCULATE ( [Fuel Spend], KEEPFILTERS ( fact_fuel_txn[is_out_of_network] = TRUE () ) )
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		displayFolder: Fuel
+
+	measure 'Out-of-Network Spend %' = DIVIDE ( [Out-of-Network Spend], [Fuel Spend] )
+		formatString: 0.0%
+		displayFolder: Fuel
+
+	measure 'Transactions' = CALCULATE ( COUNTROWS ( fact_fuel_txn ), KEEPFILTERS ( fact_fuel_txn[is_deleted] = FALSE () ) )
+		formatString: #,0
+		displayFolder: Fuel
+
+	column fuel_txn_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: fuel_txn_bk
+
+	column date_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: date_sk
+
+	column txn_ts
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: txn_ts
+
+	column vehicle_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: vehicle_sk
+
+	column driver_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: driver_sk
+
+	column merchant_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: merchant_sk
+
+	column client_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: client_sk
+
+	column vehicle_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vehicle_bk
+
+	column driver_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: driver_bk
+
+	column merchant_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: merchant_bk
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	column product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product
+
+	column gallons
+		dataType: decimal
+		summarizeBy: sum
+		sourceColumn: gallons
+
+	column unit_price
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: unit_price
+
+	column amount
+		dataType: decimal
+		summarizeBy: sum
+		sourceColumn: amount
+
+	column odometer
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: odometer
+
+	column is_out_of_network
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_out_of_network
+
+	column client_daily_avg_ppg
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: client_daily_avg_ppg
+
+	column price_per_gallon_variance_vs_client_avg
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: price_per_gallon_variance_vs_client_avg
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition fact_fuel_txn = entity
+		mode: directLake
+		source
+			entityName: fact_fuel_txn
+			schemaName: fuel
+			expressionSource: 'DirectLake - wh_gold'
+

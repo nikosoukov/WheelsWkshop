@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_writeback_bronze_to_sql",
+    "description": "Writeback Bronze -> SQL (SQL database in Fabric or Azure SQL): Delta change data feed since the watermark -> staging -> one-transaction MERGE + watermark."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7a1c0c01-0000-4000-8000-0000000000b5"
+  }
+}

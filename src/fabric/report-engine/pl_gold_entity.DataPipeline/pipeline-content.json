@@ -1,0 +1,508 @@
+{
+  "properties": {
+    "description": "One entity: can_run? -> step_start -> EXEC <target_proc> @run_id on wh_gold -> step_end Succeeded | Failed (Failed blocks all downstream entities in sqldb_control). If it cannot run: step_end Blocked/Skipped.",
+    "activities": [
+      {
+        "name": "lkp_can_run",
+        "description": "",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "FabricSqlDatabaseSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_step_can_run]",
+            "storedProcedureParameters": {
+              "run_id": {
+                "value": {
+                  "value": "@pipeline().parameters.run_id",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "entity_id": {
+                "value": {
+                  "value": "@pipeline().parameters.entity_id",
+                  "type": "Expression"
+                },
+                "type": "Int32"
+              }
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "datasetSettings": {
+            "annotations": [],
+            "connectionSettings": {
+              "name": "sqldb_control",
+              "properties": {
+                "annotations": [],
+                "type": "FabricSqlDatabase",
+                "typeProperties": {
+                  "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                  "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                },
+                "externalReferences": {
+                  "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                }
+              }
+            },
+            "type": "FabricSqlDatabaseTable",
+            "schema": []
+          },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "if_can_run",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "lkp_can_run",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@equals(activity('lkp_can_run').output.firstRow.can_run, 1)",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "sp_step_start",
+              "description": "",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_step_start]",
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "entity_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "sqldb_control",
+                "properties": {
+                  "annotations": [],
+                  "type": "FabricSqlDatabase",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                  }
+                }
+              }
+            },
+            {
+              "name": "sp_run_gold_proc",
+              "description": "Dynamic proc name from ctl.entity.target_proc; one atomic, idempotent unit per entity (retry is safe).",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [
+                {
+                  "activity": "sp_step_start",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 1,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": {
+                  "value": "@pipeline().parameters.target_proc",
+                  "type": "Expression"
+                },
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "wh_gold",
+                "properties": {
+                  "annotations": [],
+                  "type": "DataWarehouse",
+                  "typeProperties": {
+                    "endpoint": "wh-gold-endpoint.placeholder.datawarehouse.fabric.microsoft.com",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000d002",
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000d001"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc002"
+                  }
+                }
+              }
+            },
+            {
+              "name": "lkp_rows",
+              "type": "Lookup",
+              "dependsOn": [
+                {
+                  "activity": "sp_run_gold_proc",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "DataWarehouseSource",
+                  "sqlReaderQuery": {
+                    "value": "@concat('SELECT CAST(COALESCE(MAX(rows_affected), 0) AS bigint) AS rows_affected FROM etl.load_log WHERE run_id = ''', pipeline().parameters.run_id, ''' AND entity_name = ''', pipeline().parameters.entity_name, '''')",
+                    "type": "Expression"
+                  },
+                  "queryTimeout": "02:00:00",
+                  "partitionOption": "None"
+                },
+                "datasetSettings": {
+                  "annotations": [],
+                  "connectionSettings": {
+                    "name": "wh_gold",
+                    "properties": {
+                      "annotations": [],
+                      "type": "DataWarehouse",
+                      "typeProperties": {
+                        "endpoint": "wh-gold-endpoint.placeholder.datawarehouse.fabric.microsoft.com",
+                        "artifactId": "5ca1ab1e-0000-4000-8000-00000000d002",
+                        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000d001"
+                      },
+                      "externalReferences": {
+                        "connection": "5ca1ab1e-0000-4000-8000-0000000cc002"
+                      }
+                    }
+                  },
+                  "type": "DataWarehouseTable",
+                  "schema": [],
+                  "typeProperties": {}
+                },
+                "firstRowOnly": true
+              }
+            },
+            {
+              "name": "sp_step_end_succeeded",
+              "description": "",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [
+                {
+                  "activity": "lkp_rows",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_step_end]",
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "entity_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  },
+                  "status": {
+                    "value": "Succeeded",
+                    "type": "String"
+                  },
+                  "rows": {
+                    "value": {
+                      "value": "@activity('lkp_rows').output.firstRow.rows_affected",
+                      "type": "Expression"
+                    },
+                    "type": "Int64"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "sqldb_control",
+                "properties": {
+                  "annotations": [],
+                  "type": "FabricSqlDatabase",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                  }
+                }
+              }
+            },
+            {
+              "name": "sp_step_end_succeeded_no_rows",
+              "description": "",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [
+                {
+                  "activity": "lkp_rows",
+                  "dependencyConditions": [
+                    "Failed"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_step_end]",
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "entity_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  },
+                  "status": {
+                    "value": "Succeeded",
+                    "type": "String"
+                  },
+                  "error": {
+                    "value": "Proc succeeded; row count lookup failed.",
+                    "type": "String"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "sqldb_control",
+                "properties": {
+                  "annotations": [],
+                  "type": "FabricSqlDatabase",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                  }
+                }
+              }
+            },
+            {
+              "name": "sp_step_end_failed",
+              "description": "Marks the step Failed and ALL transitive downstream steps Blocked.",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [
+                {
+                  "activity": "sp_run_gold_proc",
+                  "dependencyConditions": [
+                    "Failed"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_step_end]",
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "entity_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  },
+                  "status": {
+                    "value": "Failed",
+                    "type": "String"
+                  },
+                  "error": {
+                    "value": {
+                      "value": "@activity('sp_run_gold_proc').error.message",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "sqldb_control",
+                "properties": {
+                  "annotations": [],
+                  "type": "FabricSqlDatabase",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                  }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "sp_step_end_not_run",
+              "description": "Records Blocked (upstream failed) or Skipped (upstream skipped / Silver not ready).",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "storedProcedureName": "[ctl].[usp_step_end]",
+                "storedProcedureParameters": {
+                  "run_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.run_id",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "entity_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  },
+                  "status": {
+                    "value": {
+                      "value": "@activity('lkp_can_run').output.firstRow.skip_status",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "error": {
+                    "value": {
+                      "value": "@activity('lkp_can_run').output.firstRow.reason",
+                      "type": "Expression"
+                    },
+                    "type": "String"
+                  },
+                  "blocked_by_entity_id": {
+                    "value": {
+                      "value": "@activity('lkp_can_run').output.firstRow.blocked_by_entity_id",
+                      "type": "Expression"
+                    },
+                    "type": "Int32"
+                  }
+                }
+              },
+              "connectionSettings": {
+                "name": "sqldb_control",
+                "properties": {
+                  "annotations": [],
+                  "type": "FabricSqlDatabase",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                  },
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "parameters": {
+      "run_id": {
+        "type": "string"
+      },
+      "entity_id": {
+        "type": "int"
+      },
+      "entity_name": {
+        "type": "string"
+      },
+      "target_proc": {
+        "type": "string"
+      }
+    },
+    "annotations": [
+      "wheels-fuel-e2e-kit",
+      "illustrative"
+    ]
+  }
+}

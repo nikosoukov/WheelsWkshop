@@ -1,0 +1,72 @@
+# Reusable deployment job for ONE environment (called by fabric-deploy.yml).
+# Runs on a self-hosted runner inside the approved VNet (workspace private links block public inbound access).
+name: _deploy-env
+
+on:
+  workflow_call:
+    inputs:
+      env_name:
+        description: "DEV | QA | PROD"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.env_name }}
+    runs-on: [self-hosted, fabric-vnet]
+    environment: ${{ inputs.env_name }}     # approvals / reviewers are configured on the GitHub environment
+    env:
+      KIT_ENV: ${{ inputs.env_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dacpacs
+          path: artifacts
+
+      - name: Place dacpacs where deploy_sql.sh expects them
+        run: |
+          mkdir -p src/wh-gold/bin/Release src/control-db/bin/Release src/writeback-db/bin/Release
+          cp "$(find artifacts -name wh_gold.dacpac | head -1)" src/wh-gold/bin/Release/wh_gold.dacpac
+          # referenced (never deployed) dacpac must sit next to wh_gold.dacpac for SqlPackage to resolve lh_silver_sc.*
+          cp "$(find artifacts -name lh_silver_sc.dacpac | head -1)" src/wh-gold/bin/Release/lh_silver_sc.dacpac
+          cp "$(find artifacts -name sqldb_control.dacpac | head -1)" src/control-db/bin/Release/sqldb_control.dacpac
+          cp "$(find artifacts -name sqldb_writeback.dacpac | head -1)" src/writeback-db/bin/Release/sqldb_writeback.dacpac
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install tools (fabric-cicd, azure-identity, pyodbc, SqlPackage)
+        run: |
+          pip install -r deploy/requirements.txt
+          dotnet tool install --global microsoft.sqlpackage || dotnet tool update --global microsoft.sqlpackage
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Azure login (OIDC, deployment service principal)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Resolve IDs (read-only)
+        run: python deploy/bootstrap/bootstrap_fabric.py --env "$KIT_ENV" --resolve-only
+
+      - name: Deploy SQL (dacpac publish wh_gold + sqldb_control + writeback db, control seed, writeback grants)
+        run: bash deploy/sql/deploy_sql.sh "$KIT_ENV" --skip-build
+
+      - name: Deploy Fabric items (fabric-cicd)
+        run: python deploy/cicd/deploy_items.py --env "$KIT_ENV" --credential cli
+
+      - name: Smoke tests (incl. writeback target objects + parity)
+        run: python tests/run_smoke_tests.py --env "$KIT_ENV" --check-shortcuts --writeback

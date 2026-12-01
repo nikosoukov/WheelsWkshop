@@ -1,0 +1,127 @@
+{
+  "env": "DEV",
+  "generated_at": "2026-12-01T23:00:00+00:00",
+  "workspaces": {
+    "mirrored_data": {
+      "name": "DEV-Shared-MIRRORED-DATA",
+      "id": "<guid>",
+      "managed": false
+    },
+    "ingestion_engine": {
+      "name": "DEV-Shared-INGESTION-ENGINE",
+      "id": "<guid>",
+      "managed": true,
+      "identity": {
+        "applicationId": "<guid>",
+        "servicePrincipalId": "<guid>"
+      }
+    },
+    "report_engine": {
+      "name": "DEV-Shared-REPORT-ENGINE",
+      "id": "<guid>",
+      "managed": true,
+      "identity": {
+        "applicationId": "<guid>",
+        "servicePrincipalId": "<guid>"
+      }
+    },
+    "report_data_standard": {
+      "name": "DEV-Shared-REPORT-DATA-STANDARD",
+      "id": "<guid>",
+      "managed": true
+    },
+    "report_bi_standard": {
+      "name": "DEV-Shared-REPORT-BI-STANDARD",
+      "id": "<guid>",
+      "managed": true,
+      "identity": {
+        "applicationId": "<guid>",
+        "servicePrincipalId": "<guid>"
+      }
+    },
+    "report_data_regulated": {
+      "name": "DEV-Shared-REPORT-DATA-REGULATED",
+      "id": "<guid>",
+      "managed": true
+    },
+    "report_bi_regulated": {
+      "name": "DEV-Shared-REPORT-BI-REGULATED",
+      "id": "<guid>",
+      "managed": true
+    }
+  },
+  "items": {
+    "lh_silver": {
+      "workspace": "ingestion_engine",
+      "id": "<guid>",
+      "type": "lakehouses",
+      "sql_endpoint_id": "<guid>",
+      "sql_endpoint": "<host>.datawarehouse.fabric.microsoft.com",
+      "sql_endpoint_status": "Success"
+    },
+    "lh_silver_sc": {
+      "workspace": "report_data_standard",
+      "id": "<guid>",
+      "type": "lakehouses",
+      "sql_endpoint_id": "<guid>",
+      "sql_endpoint": "<host>.datawarehouse.fabric.microsoft.com",
+      "sql_endpoint_status": "Success"
+    },
+    "wh_gold": {
+      "workspace": "report_data_standard",
+      "id": "<guid>",
+      "type": "warehouses",
+      "server": "<host>.datawarehouse.fabric.microsoft.com",
+      "database": "wh_gold"
+    },
+    "sqldb_control": {
+      "workspace": "report_engine",
+      "id": "<guid>",
+      "type": "sqlDatabases",
+      "server": "<host>.database.fabric.microsoft.com,1433",
+      "database": "sqldb_control-<guid>"
+    },
+    "sm_fuel": {
+      "workspace": "report_bi_standard",
+      "id": "<guid>",
+      "type": "semanticModels"
+    },
+    "lh_bronze": {
+      "workspace": "ingestion_engine",
+      "id": "<guid>",
+      "type": "lakehouses",
+      "sql_endpoint_id": "<guid>",
+      "sql_endpoint": "<host>.datawarehouse.fabric.microsoft.com",
+      "sql_endpoint_status": "Success"
+    },
+    "sqldb_writeback": {
+      "workspace": "ingestion_engine",
+      "id": "<guid>",
+      "type": "sqlDatabases",
+      "server": "<host>.database.fabric.microsoft.com,1433",
+      "database": "sqldb_writeback-<guid>"
+    },
+    "sqldb_writeback_azure": {
+      "type": "azureSqlDatabase",
+      "resource_group": "rg-wheels-fuel-writeback-dev",
+      "server": "<server>.database.windows.net",
+      "database": "sqldb_writeback",
+      "server_principal_id": "<guid>",
+      "auto_pause_delay": -1,
+      "_note": "only after deploy/azure/deploy_writeback_hyperscale.sh"
+    }
+  },
+  "connections": {
+    "sqldb_control": "<guid>",
+    "wh_gold": "<guid>",
+    "powerbi": "<guid>",
+    "sm_fuel_fixed_identity": "<guid>"
+  },
+  "writeback": {
+    "target_kind": "fabric_sqldb",
+    "identity_name": "DEV-Shared-INGESTION-ENGINE",
+    "fabric_sqldb_server": "<host>.database.fabric.microsoft.com,1433",
+    "fabric_sqldb_database": "sqldb_writeback-<guid>"
+  },
+  "warnings": []
+}

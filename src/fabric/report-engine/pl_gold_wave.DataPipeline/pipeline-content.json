@@ -1,0 +1,132 @@
+{
+  "properties": {
+    "description": "One wave: all Pending entities of the wave run in parallel (batchCount 8). A child pipeline per entity is required because a ForEach cannot directly contain another ForEach and so that one entity's failure never crashes its siblings.",
+    "activities": [
+      {
+        "name": "lkp_wave_entities",
+        "description": "",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "FabricSqlDatabaseSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_get_wave_entities]",
+            "storedProcedureParameters": {
+              "run_id": {
+                "value": {
+                  "value": "@pipeline().parameters.run_id",
+                  "type": "Expression"
+                },
+                "type": "String"
+              },
+              "wave": {
+                "value": {
+                  "value": "@pipeline().parameters.wave",
+                  "type": "Expression"
+                },
+                "type": "Int32"
+              }
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "datasetSettings": {
+            "annotations": [],
+            "connectionSettings": {
+              "name": "sqldb_control",
+              "properties": {
+                "annotations": [],
+                "type": "FabricSqlDatabase",
+                "typeProperties": {
+                  "workspaceId": "5ca1ab1e-0000-4000-8000-00000000e001",
+                  "artifactId": "5ca1ab1e-0000-4000-8000-00000000e002"
+                },
+                "externalReferences": {
+                  "connection": "5ca1ab1e-0000-4000-8000-0000000cc001"
+                }
+              }
+            },
+            "type": "FabricSqlDatabaseTable",
+            "schema": []
+          },
+          "firstRowOnly": false
+        }
+      },
+      {
+        "name": "for_each_entity",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "lkp_wave_entities",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('lkp_wave_entities').output.value",
+            "type": "Expression"
+          },
+          "isSequential": false,
+          "batchCount": 8,
+          "activities": [
+            {
+              "name": "exec_pl_gold_entity",
+              "description": "",
+              "type": "ExecutePipeline",
+              "dependsOn": [],
+              "policy": {
+                "secureInput": false
+              },
+              "typeProperties": {
+                "pipeline": {
+                  "referenceName": "7a1c0c01-0000-4000-8000-0000000000a3",
+                  "type": "PipelineReference"
+                },
+                "waitOnCompletion": true,
+                "parameters": {
+                  "run_id": {
+                    "value": "@pipeline().parameters.run_id",
+                    "type": "Expression"
+                  },
+                  "entity_id": {
+                    "value": "@item().entity_id",
+                    "type": "Expression"
+                  },
+                  "entity_name": {
+                    "value": "@item().entity_name",
+                    "type": "Expression"
+                  },
+                  "target_proc": {
+                    "value": "@item().target_proc",
+                    "type": "Expression"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "parameters": {
+      "run_id": {
+        "type": "string"
+      },
+      "wave": {
+        "type": "int"
+      }
+    },
+    "annotations": [
+      "wheels-fuel-e2e-kit",
+      "illustrative"
+    ]
+  }
+}

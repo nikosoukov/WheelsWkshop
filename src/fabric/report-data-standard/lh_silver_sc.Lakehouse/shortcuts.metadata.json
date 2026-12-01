@@ -1,0 +1,80 @@
+[
+  {
+    "name": "client",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/client",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  },
+  {
+    "name": "vehicle",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/vehicle",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  },
+  {
+    "name": "driver",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/driver",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  },
+  {
+    "name": "merchant",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/merchant",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  },
+  {
+    "name": "fuel_transaction",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/fuel_transaction",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  },
+  {
+    "name": "odometer_reading",
+    "path": "/Tables/dbo",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/dbo/odometer_reading",
+        "itemId": "5ca1ab1e-0000-4000-8000-00000000a002",
+        "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+        "artifactType": "Lakehouse"
+      }
+    }
+  }
+]

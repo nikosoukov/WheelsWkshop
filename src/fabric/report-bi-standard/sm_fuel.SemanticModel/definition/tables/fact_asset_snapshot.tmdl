@@ -1,0 +1,84 @@
+/// One row per vehicle, built from three Silver sources with the changed-key-set pattern.
+table fact_asset_snapshot
+
+	measure 'Vehicles' = CALCULATE ( COUNTROWS ( fact_asset_snapshot ), KEEPFILTERS ( fact_asset_snapshot[is_deleted] = FALSE () ) )
+		formatString: #,0
+		displayFolder: Asset
+
+	column vehicle_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vehicle_bk
+
+	column vehicle_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: vehicle_sk
+
+	column client_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: client_sk
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	column last_odometer
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: last_odometer
+
+	column last_odometer_ts
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: last_odometer_ts
+
+	column last_odometer_source
+		dataType: string
+		summarizeBy: none
+		sourceColumn: last_odometer_source
+
+	column lifetime_gallons
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: lifetime_gallons
+
+	column lifetime_fuel_spend
+		dataType: decimal
+		summarizeBy: none
+		sourceColumn: lifetime_fuel_spend
+
+	column txn_count
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: txn_count
+
+	column last_fuel_ts
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: last_fuel_ts
+
+	column miles_since_last_fill
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: miles_since_last_fill
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition fact_asset_snapshot = entity
+		mode: directLake
+		source
+			entityName: fact_asset_snapshot
+			schemaName: fuel
+			expressionSource: 'DirectLake - wh_gold'
+

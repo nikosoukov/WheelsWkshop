@@ -1,0 +1,11 @@
+/// Direct Lake on OneLake: AzureStorage.DataLake on the OneLake URL of wh_gold (workspace id / item id).
+/// The GUIDs are placeholders replaced per environment by parameter.yml (docs/PLACEHOLDERS.md).
+/// No DirectQuery fallback on this flavor; tables only (views cannot be read).
+expression 'DirectLake - wh_gold' =
+		let
+		    Source = AzureStorage.DataLake("https://onelake.dfs.fabric.microsoft.com/5ca1ab1e-0000-4000-8000-00000000d001/5ca1ab1e-0000-4000-8000-00000000d002", [HierarchicalNavigation=true])
+		in
+		    Source
+
+	annotation PBI_IncludeFutureArtifacts = False
+

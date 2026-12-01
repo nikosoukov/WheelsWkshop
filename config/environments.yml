@@ -1,0 +1,219 @@
+# =============================================================================
+# Wheels Fuel E2E kit - environment configuration (ILLUSTRATIVE)
+# -----------------------------------------------------------------------------
+# Every value in <ANGLE_BRACKETS> is a placeholder you must fill before use.
+# Names follow the tiered "v2d" workspace design. Synthetic data only.
+# This file holds NO secrets. Secrets (client secrets, certificates) live in
+# your CI secret store / OIDC federation, never here.
+# =============================================================================
+
+kit:
+  # Optional prefix for a demo tenant, e.g. "DEMO-" -> DEMO-DEV-Shared-REPORT-ENGINE
+  demo_prefix: ""
+  tenant_id: "<TENANT_ID>"
+  # true when lh_silver / lh_silver_sc are schema-enabled lakehouses (Tables/dbo/<t>)
+  silver_schema_enabled: true
+  silver_schema: dbo
+  silver_tables: [client, vehicle, driver, merchant, fuel_transaction, odometer_reading]
+  # Trility-style CDC audit columns. The T-SQL in src/wh-gold uses the canonical
+  # names on the left. If the real Silver tables use different names, map them
+  # here and apply docs/DEPLOYMENT.md section "Audit column mapping".
+  audit_columns:
+    _change_type: "<TRILITY_CHANGE_TYPE_COLUMN or _change_type>"
+    _commit_version: "<TRILITY_COMMIT_VERSION_COLUMN or _commit_version>"
+    _commit_timestamp: "<TRILITY_COMMIT_TS_COLUMN or _commit_timestamp>"
+    _is_deleted: "<TRILITY_IS_DELETED_COLUMN or _is_deleted>"
+
+# Logical workspace keys -> display-name templates. {prefix} and {env} are substituted.
+workspaces:
+  mirrored_data:         { template: "{prefix}{env}-Shared-MIRRORED-DATA",         managed_by_kit: false }
+  ingestion_engine:      { template: "{prefix}{env}-Shared-INGESTION-ENGINE",      managed_by_kit: demo_only }
+  report_engine:         { template: "{prefix}{env}-Shared-REPORT-ENGINE",         managed_by_kit: true }
+  report_data_standard:  { template: "{prefix}{env}-Shared-REPORT-DATA-STANDARD",  managed_by_kit: true }
+  report_bi_standard:    { template: "{prefix}{env}-Shared-REPORT-BI-STANDARD",    managed_by_kit: true }
+  report_data_regulated: { template: "{prefix}{env}-Shared-REPORT-DATA-REGULATED", managed_by_kit: true, regulated: true }
+  report_bi_regulated:   { template: "{prefix}{env}-Shared-REPORT-BI-REGULATED",   managed_by_kit: true, regulated: true }
+
+# Items created by bootstrap (shells) or deployed by fabric-cicd (definitions).
+items:
+  lh_silver:     { workspace: ingestion_engine,     type: Lakehouse,   created_by: bootstrap, demo_only: true }
+  lh_silver_sc:  { workspace: report_data_standard, type: Lakehouse,   created_by: bootstrap }
+  wh_gold:       { workspace: report_data_standard, type: Warehouse,   created_by: bootstrap }
+  sqldb_control: { workspace: report_engine,        type: SQLDatabase, created_by: bootstrap }
+  sm_fuel:       { workspace: report_bi_standard,   type: SemanticModel, created_by: fabric-cicd }
+  # writeback Bronze -> SQL (environments.<ENV>.writeback)
+  lh_bronze:       { workspace: ingestion_engine,   type: Lakehouse,   created_by: bootstrap, demo_only: true }   # CDF on dbo.fuel_transaction
+  sqldb_writeback: { workspace: ingestion_engine,   type: SQLDatabase, created_by: bootstrap, when: "writeback.target_kind == fabric_sqldb" }
+
+# Role matrix applied by bootstrap. Principal references:
+#   group:<key>          -> environments.<ENV>.groups.<key>.object_id   (type Group)
+#   sp:deployment        -> environments.<ENV>.deployment_sp.object_id  (type ServicePrincipal)
+#   wsid:<workspace_key> -> workspace identity of that workspace         (type ServicePrincipal)
+# Role "{engineer_role}" is replaced by environments.<ENV>.engineer_role.
+role_matrix:
+  ingestion_engine:
+    - { principal: "sp:deployment",       role: Admin }
+    - { principal: "group:engineers",     role: "{engineer_role}" }
+    - { principal: "wsid:report_engine",  role: Viewer }       # read Silver through lh_silver_sc shortcuts (also grant ReadAll on lh_silver, see docs)
+    - { principal: "wsid:ingestion_engine", role: Contributor } # writeback: Notebook activity of pl_writeback runs as this workspace identity
+  report_engine:
+    - { principal: "sp:deployment",       role: Admin }
+    - { principal: "group:engineers",     role: "{engineer_role}" }
+    - { principal: "wsid:report_engine",  role: Contributor }  # pipeline connections use this identity for sqldb_control
+  report_data_standard:
+    - { principal: "sp:deployment",       role: Admin }
+    - { principal: "group:engineers",     role: "{engineer_role}" }
+    - { principal: "wsid:report_engine",  role: Contributor }  # executes wh_gold procs, refreshes lh_silver_sc SQL endpoint metadata
+    - { principal: "wsid:report_bi_standard", role: Viewer }   # fixed identity of sm_fuel (+ item ReadAll on wh_gold, manual step)
+  report_bi_standard:
+    - { principal: "sp:deployment",       role: Admin }
+    - { principal: "group:engineers",     role: "{engineer_role}" }
+    - { principal: "group:fuel_readers",  role: Viewer }       # model RLS applies to Viewers only
+  report_data_regulated:
+    - { principal: "sp:deployment",       role: Admin }
+  report_bi_regulated:
+    - { principal: "sp:deployment",       role: Admin }
+
+environments:
+  DEV:
+    capacity_id: "<DEV_CAPACITY_ID>"
+    regulated_capacity_id: ""            # optional separate capacity for *-REGULATED; empty = same as capacity_id
+    create_ingestion_engine: true        # demo tenant only; false at Wheels (Trility owns it)
+    engineer_role: Member
+    groups:
+      engineers:     { name: "grp-fabric-dev-engineers",     object_id: "<DEV_GRP_ENGINEERS_OBJECT_ID>" }
+      fuel_readers:  { name: "grp-fabric-dev-fuel-readers",  object_id: "<DEV_GRP_FUEL_READERS_OBJECT_ID>" }
+      sql_consumers: { name: "grp-fabric-dev-sql-consumers", object_id: "<DEV_GRP_SQL_CONSUMERS_OBJECT_ID>" }
+    deployment_sp:
+      app_id: "<DEPLOY_SP_APP_ID>"
+      object_id: "<DEPLOY_SP_OBJECT_ID>"
+      display_name: "<DEPLOY_SP_DISPLAY_NAME>"
+    # Fabric connections are NOT source-controlled: create them once per env (docs/DEPLOYMENT.md) and paste the IDs.
+    connections:
+      sqldb_control: "<DEV_CONN_SQLDB_CONTROL_ID>"          # SQL database (Fabric) connection, auth = workspace identity of REPORT-ENGINE
+      wh_gold: "<DEV_CONN_WH_GOLD_ID>"                      # Warehouse connection, auth = workspace identity of REPORT-ENGINE
+      powerbi: "<DEV_CONN_POWERBI_ID>"                      # Power BI semantic model refresh connection
+      sm_fuel_fixed_identity: "<DEV_CONN_SM_FUEL_ID>"       # cloud connection for sm_fuel Direct Lake (SSO OFF)
+    sql:
+      etl_principal_name: "DEV-Shared-REPORT-ENGINE"        # display name of the identity that runs the procs (workspace identity name = workspace name)
+      test_user_a: "<TEST_USER_A_UPN>"
+      test_user_b: "<TEST_USER_B_UPN>"
+    # Writeback Bronze -> SQL (D10 / CHECK 9). Same code for both targets; default = SQL database in Fabric.
+    writeback:
+      enabled: true
+      target_kind: fabric_sqldb            # fabric_sqldb (default) | azure_sql
+      # fabric_sqldb: keep "auto" (the notebook and deploy scripts find sqldb_writeback in INGESTION-ENGINE).
+      # azure_sql: <server>.database.windows.net and sqldb_writeback (printed by deploy/azure/deploy_writeback_hyperscale.sh).
+      server: "auto"
+      database: "auto"
+      identity_name: ""               # "" = INGESTION-ENGINE workspace name incl. demo prefix (= its workspace identity name) -> CREATE USER
+      extra_principal_name: ""         # optional Entra group/user for interactive notebook runs on azure_sql, e.g. grp-fabric-dev-engineers
+      schedule_interval_minutes: 60    # pl_writeback schedule (created DISABLED by deploy/cicd/set_writeback_schedule.py)
+      connections:                     # Fabric connections, OPTIONAL: a <PLACEHOLDER> or "" = not used (does not block deployment)
+        notebook_workspace_identity: "<DEV_CONN_WB_NOTEBOOK_WI_ID>"   # Notebook activity connection (workspace identity) of pl_writeback
+        onprem_sql_gateway: "<DEV_CONN_WB_ONPREM_SQL_ID>"          # SQL Server via on-premises data gateway -> enables pl_writeback_copy
+      azure_sql:                       # only for target_kind: azure_sql (deploy/azure/*)
+        subscription_id: "<AZURE_SUBSCRIPTION_ID>"
+        resource_group: "rg-wheels-fuel-writeback-dev"
+        location: "centralus"
+        server_name: "<DEV_WRITEBACK_SQL_SERVER_NAME>"          # globally unique, lowercase
+        entra_admin_group_name: "<SQL_ENTRA_ADMIN_GROUP_NAME>"
+        entra_admin_group_object_id: "<SQL_ENTRA_ADMIN_GROUP_OBJECT_ID>"
+        max_vcores: 2                  # Hyperscale serverless HS_S_Gen5_2
+        min_vcores: 0.5
+        auto_pause_delay_minutes: -1   # -1 = off (default). Hyperscale serverless auto-pause is PREVIEW, minimum 60
+        client_ip: ""                  # optional firewall rule for the presenter laptop / runner egress IP
+  QA:
+    capacity_id: "<QA_CAPACITY_ID>"
+    regulated_capacity_id: ""
+    create_ingestion_engine: true
+    engineer_role: Viewer
+    groups:
+      engineers:     { name: "grp-fabric-qa-engineers",     object_id: "<QA_GRP_ENGINEERS_OBJECT_ID>" }
+      fuel_readers:  { name: "grp-fabric-qa-fuel-readers",  object_id: "<QA_GRP_FUEL_READERS_OBJECT_ID>" }
+      sql_consumers: { name: "grp-fabric-qa-sql-consumers", object_id: "<QA_GRP_SQL_CONSUMERS_OBJECT_ID>" }
+    deployment_sp:
+      app_id: "<DEPLOY_SP_APP_ID>"
+      object_id: "<DEPLOY_SP_OBJECT_ID>"
+      display_name: "<DEPLOY_SP_DISPLAY_NAME>"
+    connections:
+      sqldb_control: "<QA_CONN_SQLDB_CONTROL_ID>"
+      wh_gold: "<QA_CONN_WH_GOLD_ID>"
+      powerbi: "<QA_CONN_POWERBI_ID>"
+      sm_fuel_fixed_identity: "<QA_CONN_SM_FUEL_ID>"
+    sql:
+      etl_principal_name: "QA-Shared-REPORT-ENGINE"
+      test_user_a: "<TEST_USER_A_UPN>"
+      test_user_b: "<TEST_USER_B_UPN>"
+    # Writeback Bronze -> SQL (D10 / CHECK 9). Same code for both targets; default = SQL database in Fabric.
+    writeback:
+      enabled: true
+      target_kind: fabric_sqldb            # fabric_sqldb (default) | azure_sql
+      # fabric_sqldb: keep "auto" (the notebook and deploy scripts find sqldb_writeback in INGESTION-ENGINE).
+      # azure_sql: <server>.database.windows.net and sqldb_writeback (printed by deploy/azure/deploy_writeback_hyperscale.sh).
+      server: "auto"
+      database: "auto"
+      identity_name: ""               # "" = INGESTION-ENGINE workspace name incl. demo prefix (= its workspace identity name) -> CREATE USER
+      extra_principal_name: ""         # optional Entra group/user for interactive notebook runs on azure_sql, e.g. grp-fabric-qa-engineers
+      schedule_interval_minutes: 60    # pl_writeback schedule (created DISABLED by deploy/cicd/set_writeback_schedule.py)
+      connections:                     # Fabric connections, OPTIONAL: a <PLACEHOLDER> or "" = not used (does not block deployment)
+        notebook_workspace_identity: "<QA_CONN_WB_NOTEBOOK_WI_ID>"   # Notebook activity connection (workspace identity) of pl_writeback
+        onprem_sql_gateway: "<QA_CONN_WB_ONPREM_SQL_ID>"          # SQL Server via on-premises data gateway -> enables pl_writeback_copy
+      azure_sql:                       # only for target_kind: azure_sql (deploy/azure/*)
+        subscription_id: "<AZURE_SUBSCRIPTION_ID>"
+        resource_group: "rg-wheels-fuel-writeback-qa"
+        location: "centralus"
+        server_name: "<QA_WRITEBACK_SQL_SERVER_NAME>"          # globally unique, lowercase
+        entra_admin_group_name: "<SQL_ENTRA_ADMIN_GROUP_NAME>"
+        entra_admin_group_object_id: "<SQL_ENTRA_ADMIN_GROUP_OBJECT_ID>"
+        max_vcores: 2                  # Hyperscale serverless HS_S_Gen5_2
+        min_vcores: 0.5
+        auto_pause_delay_minutes: -1   # -1 = off (default). Hyperscale serverless auto-pause is PREVIEW, minimum 60
+        client_ip: ""                  # optional firewall rule for the presenter laptop / runner egress IP
+  PROD:
+    capacity_id: "<PROD_CAPACITY_ID>"
+    regulated_capacity_id: "<PROD_REGULATED_CAPACITY_ID_OR_EMPTY>"
+    create_ingestion_engine: false
+    engineer_role: Viewer
+    groups:
+      engineers:     { name: "grp-fabric-prod-engineers",     object_id: "<PROD_GRP_ENGINEERS_OBJECT_ID>" }
+      fuel_readers:  { name: "grp-fabric-prod-fuel-readers",  object_id: "<PROD_GRP_FUEL_READERS_OBJECT_ID>" }
+      sql_consumers: { name: "grp-fabric-prod-sql-consumers", object_id: "<PROD_GRP_SQL_CONSUMERS_OBJECT_ID>" }
+    deployment_sp:
+      app_id: "<DEPLOY_SP_APP_ID>"
+      object_id: "<DEPLOY_SP_OBJECT_ID>"
+      display_name: "<DEPLOY_SP_DISPLAY_NAME>"
+    connections:
+      sqldb_control: "<PROD_CONN_SQLDB_CONTROL_ID>"
+      wh_gold: "<PROD_CONN_WH_GOLD_ID>"
+      powerbi: "<PROD_CONN_POWERBI_ID>"
+      sm_fuel_fixed_identity: "<PROD_CONN_SM_FUEL_ID>"
+    sql:
+      etl_principal_name: "PROD-Shared-REPORT-ENGINE"
+      test_user_a: ""
+      test_user_b: ""
+    # Writeback Bronze -> SQL (D10 / CHECK 9). Same code for both targets; default = SQL database in Fabric.
+    writeback:
+      enabled: false
+      target_kind: fabric_sqldb            # fabric_sqldb (default) | azure_sql
+      # fabric_sqldb: keep "auto" (the notebook and deploy scripts find sqldb_writeback in INGESTION-ENGINE).
+      # azure_sql: <server>.database.windows.net and sqldb_writeback (printed by deploy/azure/deploy_writeback_hyperscale.sh).
+      server: "auto"
+      database: "auto"
+      identity_name: ""               # "" = INGESTION-ENGINE workspace name incl. demo prefix (= its workspace identity name) -> CREATE USER
+      extra_principal_name: ""         # optional Entra group/user for interactive notebook runs on azure_sql, e.g. grp-fabric-prod-engineers
+      schedule_interval_minutes: 60    # pl_writeback schedule (created DISABLED by deploy/cicd/set_writeback_schedule.py)
+      connections:                     # Fabric connections, OPTIONAL: a <PLACEHOLDER> or "" = not used (does not block deployment)
+        notebook_workspace_identity: "<PROD_CONN_WB_NOTEBOOK_WI_ID>"   # Notebook activity connection (workspace identity) of pl_writeback
+        onprem_sql_gateway: "<PROD_CONN_WB_ONPREM_SQL_ID>"          # SQL Server via on-premises data gateway -> enables pl_writeback_copy
+      azure_sql:                       # only for target_kind: azure_sql (deploy/azure/*)
+        subscription_id: "<AZURE_SUBSCRIPTION_ID>"
+        resource_group: "rg-wheels-fuel-writeback-prod"
+        location: "centralus"
+        server_name: "<PROD_WRITEBACK_SQL_SERVER_NAME>"          # globally unique, lowercase
+        entra_admin_group_name: "<SQL_ENTRA_ADMIN_GROUP_NAME>"
+        entra_admin_group_object_id: "<SQL_ENTRA_ADMIN_GROUP_OBJECT_ID>"
+        max_vcores: 2                  # Hyperscale serverless HS_S_Gen5_2
+        min_vcores: 0.5
+        auto_pause_delay_minutes: -1   # -1 = off (default). Hyperscale serverless auto-pause is PREVIEW, minimum 60
+        client_ip: ""                  # optional firewall rule for the presenter laptop / runner egress IP

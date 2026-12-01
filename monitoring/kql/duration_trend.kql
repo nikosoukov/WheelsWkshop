@@ -1,0 +1,13 @@
+// Duration trend of the Gold orchestration (pipelines + notebooks), daily percentiles, last 30 days.
+// VERIFY table/column names (ItemJobEventLogs: ItemName, ItemKind, DurationMs, JobStatus) in your workspace.
+ItemJobEventLogs
+| where Timestamp > ago(30d)
+| where ItemName in ("pl_gold_orchestrator", "pl_gold_wave", "pl_gold_entity", "nb_refresh_sql_endpoint")
+| where JobStatus in ("Completed", "Succeeded", "Failed")
+| summarize runs = count(),
+            failed = countif(JobStatus == "Failed"),
+            p50_min = percentile(DurationMs, 50) / 60000.0,
+            p95_min = percentile(DurationMs, 95) / 60000.0
+    by bin(Timestamp, 1d), ItemName
+| order by Timestamp asc, ItemName asc
+| render timechart with (ycolumns = p95_min)

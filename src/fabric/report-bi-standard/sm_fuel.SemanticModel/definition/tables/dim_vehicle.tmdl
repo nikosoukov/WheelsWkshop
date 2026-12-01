@@ -1,0 +1,77 @@
+/// SCD2 vehicle dimension. All versions are loaded (Direct Lake cannot filter rows or read views); facts point to the version current at load time; use is_current for current-state slicing.
+table dim_vehicle
+
+	column vehicle_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: vehicle_sk
+
+	column vehicle_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vehicle_bk
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	column vin
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vin
+
+	column make
+		dataType: string
+		summarizeBy: none
+		sourceColumn: make
+
+	column model
+		dataType: string
+		summarizeBy: none
+		sourceColumn: model
+
+	column model_year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: model_year
+
+	column fuel_type
+		dataType: string
+		summarizeBy: none
+		sourceColumn: fuel_type
+
+	column status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: status
+
+	column effective_from
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: effective_from
+
+	column effective_to
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: effective_to
+
+	column is_current
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_current
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition dim_vehicle = entity
+		mode: directLake
+		source
+			entityName: dim_vehicle
+			schemaName: masterdata
+			expressionSource: 'DirectLake - wh_gold'
+

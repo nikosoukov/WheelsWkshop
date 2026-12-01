@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  wh_gold - Fabric Data Warehouse SQL project (SDK-style, Microsoft.Build.Sql).
+  Target platform: Fabric Data Warehouse (SqlDwUnifiedDatabaseSchemaProvider).
+  Build:  dotnet build wh_gold.sqlproj -c Release  ->  bin/Release/wh_gold.dacpac
+  Publish: deploy/sql/deploy_sql.sh | deploy_sql.ps1 (SqlPackage + Entra access token)
+  Illustrative names, synthetic data. Validate in DEV before use.
+-->
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.3.0" />
+  <PropertyGroup>
+    <Name>wh_gold</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.SqlDwUnifiedDatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CS</ModelCollation>
+    <TreatTSqlWarningsAsErrors>False</TreatTSqlWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Scripts executed around the schema publish (not part of the model). -->
+  <ItemGroup>
+    <Build Remove="Scripts/**/*.sql" />
+    <Build Remove="seed/**/*.sql" />
+    <None Include="Scripts/**/*.sql" />
+    <None Include="seed/**/*.sql" />
+    <PreDeploy Include="Scripts/PreDeployment.sql" />
+    <PostDeploy Include="Scripts/PostDeployment.sql" />
+  </ItemGroup>
+
+  <!-- SQLCMD variables consumed by the post-deployment scripts. Override at publish with /v:Name=Value -->
+  <ItemGroup>
+    <SqlCmdVariable Include="EtlPrincipalName">
+      <DefaultValue>DEV-Shared-REPORT-ENGINE</DefaultValue>
+      <Value>$(SqlCmdVar__1)</Value>
+    </SqlCmdVariable>
+    <SqlCmdVariable Include="SqlConsumersGroup">
+      <DefaultValue>grp-fabric-dev-sql-consumers</DefaultValue>
+      <Value>$(SqlCmdVar__2)</Value>
+    </SqlCmdVariable>
+    <SqlCmdVariable Include="EngineersGroup">
+      <DefaultValue>grp-fabric-dev-engineers</DefaultValue>
+      <Value>$(SqlCmdVar__3)</Value>
+    </SqlCmdVariable>
+    <SqlCmdVariable Include="RlsBypassGroup">
+      <DefaultValue>grp-fabric-dev-engineers</DefaultValue>
+      <Value>$(SqlCmdVar__4)</Value>
+    </SqlCmdVariable>
+    <SqlCmdVariable Include="DeploySpName">
+      <DefaultValue>sp-fabric-deploy</DefaultValue>
+      <Value>$(SqlCmdVar__5)</Value>
+    </SqlCmdVariable>
+  </ItemGroup>
+
+  <!--
+    Build-time validation of the 3-part references to the Silver shortcut lakehouse
+    (lh_silver_sc.dbo.<table>). The referenced project only describes the shape of the
+    Silver tables; it is NEVER deployed (IncludeCompositeObjects stays false).
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../wh-gold-refs/lh_silver_sc/lh_silver_sc.sqlproj">
+      <Name>lh_silver_sc</Name>
+      <DatabaseVariableLiteralValue>lh_silver_sc</DatabaseVariableLiteralValue>
+      <SuppressMissingDependenciesErrors>False</SuppressMissingDependenciesErrors>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

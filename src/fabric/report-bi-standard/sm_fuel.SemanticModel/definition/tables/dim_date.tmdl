@@ -1,0 +1,78 @@
+/// Generated calendar.
+table dim_date
+	dataCategory: Time
+
+	column date_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: date_sk
+
+	column date_value
+		dataType: dateTime
+		formatString: Short Date
+		isKey
+		summarizeBy: none
+		sourceColumn: date_value
+
+	column year_num
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: year_num
+
+	column quarter_num
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: quarter_num
+
+	column month_num
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: month_num
+
+	column month_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: month_name
+		sortByColumn: month_num
+
+	column year_month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: year_month
+
+	column day_of_month
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: day_of_month
+
+	column day_of_week
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: day_of_week
+
+	column day_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: day_name
+		sortByColumn: day_of_week
+
+	column week_of_year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: week_of_year
+
+	column is_weekend
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_weekend
+
+	partition dim_date = entity
+		mode: directLake
+		source
+			entityName: dim_date
+			schemaName: masterdata
+			expressionSource: 'DirectLake - wh_gold'
+

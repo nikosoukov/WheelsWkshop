@@ -1,0 +1,21 @@
+/// Entitlements (wh_gold.sec.user_client). SAME table drives warehouse RLS and the ClientScope role.
+table sec_user_client
+	isHidden
+
+	column user_upn
+		dataType: string
+		summarizeBy: none
+		sourceColumn: user_upn
+
+	column client_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: client_bk
+
+	partition sec_user_client = entity
+		mode: directLake
+		source
+			entityName: user_client
+			schemaName: sec
+			expressionSource: 'DirectLake - wh_gold'
+

@@ -1,0 +1,52 @@
+/// SCD1 merchant (fuel station) dimension.
+table dim_merchant
+
+	column merchant_sk
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: merchant_sk
+
+	column merchant_bk
+		dataType: string
+		summarizeBy: none
+		sourceColumn: merchant_bk
+
+	column merchant_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: merchant_name
+
+	column brand
+		dataType: string
+		summarizeBy: none
+		sourceColumn: brand
+
+	column city
+		dataType: string
+		summarizeBy: none
+		sourceColumn: city
+
+	column state
+		dataType: string
+		summarizeBy: none
+		sourceColumn: state
+
+	column is_in_network
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_in_network
+
+	column is_deleted
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: is_deleted
+
+	partition dim_merchant = entity
+		mode: directLake
+		source
+			entityName: dim_merchant
+			schemaName: masterdata
+			expressionSource: 'DirectLake - wh_gold'
+

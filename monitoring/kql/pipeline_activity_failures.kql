@@ -1,0 +1,11 @@
+// Activity-level failures of the Gold pipelines (last 7 days).
+// VERIFY the table name in your monitoring database: the docs show both
+// "FabricDataPipelineActivityRunsLogs" and "FabricDataPipelinesActivityRunsLogs".
+// Column names (ActivityName, ActivityType, Status, FailureType, ErrorMessage) may differ - adjust after `| getschema`.
+let activity_logs = union isfuzzy=true FabricDataPipelineActivityRunsLogs, FabricDataPipelinesActivityRunsLogs;
+activity_logs
+| where Timestamp > ago(7d)
+| where ItemName startswith "pl_gold_"
+| where Status == "Failed"
+| project Timestamp, WorkspaceName, ItemName, ActivityName, ActivityType, Status, FailureType, ErrorMessage, CorrelationId
+| order by Timestamp desc

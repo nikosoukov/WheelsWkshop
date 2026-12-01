@@ -1,0 +1,78 @@
+# =============================================================================
+# Fabric Fuel E2E - build once, deploy DEV on push to main, QA after manual approval.
+# Illustrative - validate in DEV before use.
+#
+# Prerequisites (GitHub):
+#   * Environments "DEV" and "QA"; QA has "Required reviewers" = the manual approval gate.
+#   * Environment variables AZURE_CLIENT_ID and AZURE_TENANT_ID of the deployment service principal,
+#     which has a federated credential for this repository + environment (OIDC - no client secret).
+#   * Deploy jobs run on a SELF-HOSTED runner labelled "fabric-vnet" inside the approved VNet:
+#     DATA/ENGINE workspaces use workspace private links, so public inbound access is blocked.
+# Flow: build (lint + dacpacs) -> DEV (SQL incl. writeback db, items, smoke tests) -> [approval] -> QA (same code, same artifacts).
+# Writeback target per env = environments.<ENV>.writeback (Fabric SQL database by default; Azure SQL Hyperscale is
+# provisioned once by deploy/azure/deploy_writeback_hyperscale.sh, then this workflow publishes the same dacpac to it).
+# =============================================================================
+name: fabric-deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "deploy/**", "config/**", "tests/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: fabric-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build dacpacs + lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Lint (Python compile, YAML/JSON parse, Fabric T-SQL guard, placeholder guard)
+        run: |
+          pip install PyYAML
+          python tests/lint_kit.py
+          python deploy/cicd/generate_parameter_files.py --check
+
+      - name: Build SQL projects (Microsoft.Build.Sql -> dacpac)
+        run: |
+          dotnet build src/wh-gold/wh_gold.sqlproj -c Release
+          dotnet build src/control-db/sqldb_control.sqlproj -c Release
+          dotnet build src/writeback-db/sqldb_writeback.sqlproj -c Release   # writeback: one dacpac for Fabric SQL db + Azure SQL
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dacpacs
+          path: |
+            src/wh-gold/bin/Release/*.dacpac
+            src/control-db/bin/Release/sqldb_control.dacpac
+            src/writeback-db/bin/Release/sqldb_writeback.dacpac
+
+  deploy-dev:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/_deploy-env.yml
+    with:
+      env_name: DEV
+
+  deploy-qa:
+    needs: deploy-dev
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/_deploy-env.yml
+    with:
+      env_name: QA

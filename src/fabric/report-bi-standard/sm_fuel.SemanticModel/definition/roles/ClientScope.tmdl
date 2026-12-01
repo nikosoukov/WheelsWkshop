@@ -1,0 +1,18 @@
+/// Dynamic RLS driven by the SAME entitlement table as warehouse RLS (sec.user_client).
+/// Members: assign grp-fabric-<env>-fuel-readers in the service after deployment (not source-controlled here).
+/// Applies to workspace Viewers / app users only - Admin, Member and Contributor bypass model RLS.
+role ClientScope
+	modelPermission: read
+
+	tablePermission sec_user_client = [user_upn] = LOWER ( USERPRINCIPALNAME () )
+
+	tablePermission dim_client = [client_bk] IN CALCULATETABLE ( VALUES ( sec_user_client[client_bk] ), sec_user_client[user_upn] = LOWER ( USERPRINCIPALNAME () ) )
+
+	tablePermission dim_vehicle = [client_bk] IN CALCULATETABLE ( VALUES ( sec_user_client[client_bk] ), sec_user_client[user_upn] = LOWER ( USERPRINCIPALNAME () ) )
+
+	tablePermission dim_driver = [client_bk] IN CALCULATETABLE ( VALUES ( sec_user_client[client_bk] ), sec_user_client[user_upn] = LOWER ( USERPRINCIPALNAME () ) )
+
+	tablePermission fact_fuel_txn = [client_bk] IN CALCULATETABLE ( VALUES ( sec_user_client[client_bk] ), sec_user_client[user_upn] = LOWER ( USERPRINCIPALNAME () ) )
+
+	tablePermission fact_asset_snapshot = [client_bk] IN CALCULATETABLE ( VALUES ( sec_user_client[client_bk] ), sec_user_client[user_upn] = LOWER ( USERPRINCIPALNAME () ) )
+

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_d10_demo_driver",
+    "description": "D10 fallback (one click): runs R1, mutate, FAIL (inject_failure), R2, R3 with notebookutils.notebook.run and checks every step against the expected results."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7a1c0c01-0000-4000-8000-0000000000b6"
+  }
+}

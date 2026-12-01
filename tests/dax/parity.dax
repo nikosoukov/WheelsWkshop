@@ -1,0 +1,32 @@
+// =============================================================================
+// Parity check in sm_fuel (run in DAX query view, DAX Studio, or the semantic model
+// "Execute queries" REST API). Compare with tests/sql/wh_gold/t09_parity_view_vs_fact.sql:
+//   * "Fuel Spend (all)"             = SUM(fuel_spend) FROM rpt_fuel.v_fuel_spend_daily
+//   * "Fuel Spend CL-0001 last 30d"  = same filter on the view
+// Run as an admin (no role) for totals; run with "View as role" ClientScope + a test user
+// to see the entitled subset (tests/security/README.md).
+// =============================================================================
+DEFINE
+    VAR _from = TODAY () - 30
+EVALUATE
+ROW (
+    "Fuel Spend (all)", [Fuel Spend],
+    "Transactions (all)", [Transactions],
+    "Fuel Spend CL-0001 last 30d",
+        CALCULATE (
+            [Fuel Spend],
+            dim_client[client_bk] = "CL-0001",
+            dim_date[date_value] >= _from
+        ),
+    "Out-of-Network Spend %", [Out-of-Network Spend %]
+)
+
+// Second query (run separately): daily spend by client, same grain as rpt_fuel.v_fuel_spend_daily
+// EVALUATE
+// SUMMARIZECOLUMNS (
+//     dim_client[client_bk],
+//     dim_date[date_value],
+//     "fuel_spend", [Fuel Spend],
+//     "transactions", [Transactions]
+// )
+// ORDER BY dim_client[client_bk], dim_date[date_value]

@@ -1,0 +1,95 @@
+{
+  "properties": {
+    "description": "Writeback Bronze -> SQL (SQL database in Fabric by default, or Azure SQL Hyperscale): runs nb_writeback_bronze_to_sql, which reads the Bronze change data feed since the watermark, writes wb_stg and calls the MERGE procedure (MERGE + watermark in one transaction). Schedule it after Bronze lands (deploy/cicd/set_writeback_schedule.py, created DISABLED) or invoke it at the end of the Bronze pipeline. Notebook identity: set Settings > Connection = workspace identity of this workspace after the first deployment (validate on first import); without it the run uses the pipeline's identity.",
+    "activities": [
+      {
+        "name": "nb_writeback",
+        "description": "Idempotent: a retry re-reads the same Bronze versions and re-applies 0 net changes. Safe to set retry >= 1 in production.",
+        "type": "TridentNotebook",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "7a1c0c01-0000-4000-8000-0000000000b5",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "target_kind": {
+              "value": {
+                "value": "@pipeline().parameters.target_kind",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "server": {
+              "value": {
+                "value": "@pipeline().parameters.server",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "database": {
+              "value": {
+                "value": "@pipeline().parameters.database",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "entity": {
+              "value": {
+                "value": "@pipeline().parameters.entity",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "inject_failure": {
+              "value": {
+                "value": "@pipeline().parameters.inject_failure",
+                "type": "Expression"
+              },
+              "type": "bool"
+            },
+            "run_id": {
+              "value": {
+                "value": "@pipeline().RunId",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "target_kind": {
+        "type": "string",
+        "defaultValue": "wb-target-kind-placeholder"
+      },
+      "server": {
+        "type": "string",
+        "defaultValue": "wb-sql-server-placeholder"
+      },
+      "database": {
+        "type": "string",
+        "defaultValue": "wb-sql-database-placeholder"
+      },
+      "entity": {
+        "type": "string",
+        "defaultValue": "fuel_transaction"
+      },
+      "inject_failure": {
+        "type": "bool",
+        "defaultValue": false
+      }
+    },
+    "annotations": [
+      "wheels-fuel-e2e-kit",
+      "illustrative",
+      "writeback"
+    ]
+  }
+}

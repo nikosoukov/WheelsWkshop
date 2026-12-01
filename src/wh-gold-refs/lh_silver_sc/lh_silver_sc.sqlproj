@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  REFERENCE-ONLY project describing the Silver tables as exposed by the SQL analytics
+  endpoint of lh_silver_sc (read-only table shortcuts to lh_silver). Used only so that
+  wh_gold builds can validate lh_silver_sc.dbo.<table> references. Do not publish.
+  Spark -> SQL endpoint type mapping: string->varchar(8000), boolean->bit,
+  timestamp->datetime2(6), long->bigint, int->int, decimal(p,s)->decimal(p,s), date->date.
+-->
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.3.0" />
+  <PropertyGroup>
+    <Name>lh_silver_sc</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.SqlDwUnifiedDatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CS</ModelCollation>
+  </PropertyGroup>
+</Project>

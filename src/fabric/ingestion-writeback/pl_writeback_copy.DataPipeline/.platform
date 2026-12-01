@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "pl_writeback_copy",
+    "description": "Low-code alternative for on-premises SQL Server: Copy (lh_bronze change table -> wb_stg via on-premises data gateway) + the same MERGE procedure. Template."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7a1c0c01-0000-4000-8000-0000000000a5"
+  }
+}

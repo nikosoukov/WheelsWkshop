@@ -1,0 +1,266 @@
+{
+  "properties": {
+    "description": "LOW-CODE ALTERNATIVE (template, validate on first import) for an ON-PREMISES SQL Server target: Copy lh_bronze.dbo.fuel_transaction_changes -> wb_stg.fuel_transaction through an on-premises data gateway connection, then the SAME MERGE procedure wb.usp_merge_fuel_transaction. The procedure ignores staged rows at or below the watermark and keeps the last change per key, so copying the whole change table is correct; for volume, switch the source to 'T-SQL Query (preview)' with WHERE _bronze_version > watermark. A Copy activity cannot read the Delta change data feed itself, hence the change table (at Wheels: the partner's Silver change rows). One Copy activity can use only ONE on-premises data gateway.",
+    "activities": [
+      {
+        "name": "cp_bronze_changes_to_stg",
+        "description": "Pre-copy TRUNCATE (needs ALTER on wb_stg, granted by grant_writeback_identity.sql). Column mapping by name.",
+        "type": "Copy",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "LakehouseTableSource",
+            "datasetSettings": {
+              "annotations": [],
+              "connectionSettings": {
+                "name": "lh_bronze",
+                "properties": {
+                  "annotations": [],
+                  "type": "Lakehouse",
+                  "typeProperties": {
+                    "workspaceId": "5ca1ab1e-0000-4000-8000-00000000a001",
+                    "artifactId": "5ca1ab1e-0000-4000-8000-00000000a003",
+                    "rootFolder": "Tables"
+                  }
+                }
+              },
+              "type": "LakehouseTable",
+              "schema": [],
+              "typeProperties": {
+                "schema": "dbo",
+                "table": "fuel_transaction_changes"
+              }
+            }
+          },
+          "sink": {
+            "type": "SqlServerSink",
+            "preCopyScript": "TRUNCATE TABLE wb_stg.fuel_transaction",
+            "writeBehavior": "insert",
+            "sqlWriterUseTableLock": false,
+            "tableOption": "none",
+            "datasetSettings": {
+              "annotations": [],
+              "connectionSettings": {
+                "name": "onprem_sql_writeback",
+                "properties": {
+                  "annotations": [],
+                  "type": "SqlServer",
+                  "typeProperties": {},
+                  "externalReferences": {
+                    "connection": "5ca1ab1e-0000-4000-8000-0000000cc005"
+                  }
+                }
+              },
+              "type": "SqlServerTable",
+              "schema": [],
+              "typeProperties": {
+                "schema": "wb_stg",
+                "table": "fuel_transaction"
+              }
+            }
+          },
+          "translator": {
+            "type": "TabularTranslator",
+            "mappings": [
+              {
+                "source": {
+                  "name": "transaction_id"
+                },
+                "sink": {
+                  "name": "transaction_id"
+                }
+              },
+              {
+                "source": {
+                  "name": "card_number_masked"
+                },
+                "sink": {
+                  "name": "card_number_masked"
+                }
+              },
+              {
+                "source": {
+                  "name": "vehicle_id"
+                },
+                "sink": {
+                  "name": "vehicle_id"
+                }
+              },
+              {
+                "source": {
+                  "name": "driver_id"
+                },
+                "sink": {
+                  "name": "driver_id"
+                }
+              },
+              {
+                "source": {
+                  "name": "merchant_id"
+                },
+                "sink": {
+                  "name": "merchant_id"
+                }
+              },
+              {
+                "source": {
+                  "name": "txn_ts"
+                },
+                "sink": {
+                  "name": "txn_ts"
+                }
+              },
+              {
+                "source": {
+                  "name": "gallons"
+                },
+                "sink": {
+                  "name": "gallons"
+                }
+              },
+              {
+                "source": {
+                  "name": "unit_price"
+                },
+                "sink": {
+                  "name": "unit_price"
+                }
+              },
+              {
+                "source": {
+                  "name": "amount"
+                },
+                "sink": {
+                  "name": "amount"
+                }
+              },
+              {
+                "source": {
+                  "name": "odometer"
+                },
+                "sink": {
+                  "name": "odometer"
+                }
+              },
+              {
+                "source": {
+                  "name": "product"
+                },
+                "sink": {
+                  "name": "product"
+                }
+              },
+              {
+                "source": {
+                  "name": "is_deleted"
+                },
+                "sink": {
+                  "name": "is_deleted"
+                }
+              },
+              {
+                "source": {
+                  "name": "_change_type"
+                },
+                "sink": {
+                  "name": "_change_type"
+                }
+              },
+              {
+                "source": {
+                  "name": "_bronze_version"
+                },
+                "sink": {
+                  "name": "_bronze_version"
+                }
+              },
+              {
+                "source": {
+                  "name": "_commit_ts"
+                },
+                "sink": {
+                  "name": "_commit_ts"
+                }
+              }
+            ],
+            "typeConversion": true,
+            "typeConversionSettings": {
+              "allowDataTruncation": false,
+              "treatBooleanAsNumber": false
+            }
+          },
+          "enableStaging": false
+        }
+      },
+      {
+        "name": "sp_merge_fuel_transaction",
+        "description": "Same procedure as the notebook path: MERGE + watermark in one transaction; a failure rolls both back.",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [
+          {
+            "activity": "cp_bronze_changes_to_stg",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "storedProcedureName": "[wb].[usp_merge_fuel_transaction]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@pipeline().RunId",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "inject_failure": {
+              "value": {
+                "value": "@pipeline().parameters.inject_failure",
+                "type": "Expression"
+              },
+              "type": "Boolean"
+            }
+          }
+        },
+        "connectionSettings": {
+          "name": "onprem_sql_writeback",
+          "properties": {
+            "annotations": [],
+            "type": "SqlServer",
+            "typeProperties": {},
+            "externalReferences": {
+              "connection": "5ca1ab1e-0000-4000-8000-0000000cc005"
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "inject_failure": {
+        "type": "bool",
+        "defaultValue": false
+      }
+    },
+    "annotations": [
+      "wheels-fuel-e2e-kit",
+      "illustrative",
+      "writeback",
+      "template"
+    ]
+  }
+}

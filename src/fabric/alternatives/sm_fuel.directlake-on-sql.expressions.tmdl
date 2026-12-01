@@ -1,0 +1,10 @@
+/// ALTERNATIVE (not deployed): Direct Lake on SQL endpoint. Falls back to DirectQuery because wh_gold has SQL RLS.
+/// Sql.Database(<warehouse SQL connection string host>, <warehouse item id>)
+expression DatabaseQuery =
+		let
+		    database = Sql.Database("wh-gold-endpoint.placeholder.datawarehouse.fabric.microsoft.com", "5ca1ab1e-0000-4000-8000-00000000d002")
+		in
+		    database
+
+	annotation PBI_IncludeFutureArtifacts = False
+
