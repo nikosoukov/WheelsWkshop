@@ -3,7 +3,7 @@
 
 Checks
   1. Python files compile (incl. Fabric notebook sources).
-  2. YAML / JSON / .platform / .pbism files parse.
+  2. YAML / JSON / .platform / .pbism / SQL project XML files parse.
   3. Fabric Warehouse T-SQL guard (src/wh-gold, tests/sql/wh_gold): forbidden types and statements
      (n-prefixed unicode types, datetime/smalldatetime, tinyint, money, text/ntext/xml/image,
      triggers, synonyms, SET TRANSACTION ISOLATION LEVEL, FOR XML, CREATE USER, materialized views,
@@ -26,6 +26,7 @@ import py_compile
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 import yaml
 
@@ -82,7 +83,13 @@ def check_yaml_json() -> None:
                 n += 1
             except json.JSONDecodeError as exc:
                 ERRORS.append(f"json: {rel(p)}: {exc}")
-    INFO.append(f"yaml/json: {n} files parsed")
+    for p in files("*.sqlproj"):
+        try:
+            ET.parse(p)
+            n += 1
+        except ET.ParseError as exc:
+            ERRORS.append(f"xml: {rel(p)}: {exc}")
+    INFO.append(f"yaml/json/xml: {n} files parsed")
 
 
 # 3 ---------------------------------------------------------------- T-SQL guard
