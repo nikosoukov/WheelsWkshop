@@ -6,8 +6,9 @@
 .DESCRIPTION
   Writeback (environments.<ENV>.writeback): ONE dacpac, two targets. target_kind fabric_sqldb publishes as is;
   azure_sql adds /p:AllowIncompatiblePlatform=True. Then post-deploy/grant_writeback_identity.sql creates the
-  INGESTION-ENGINE workspace identity user (FROM EXTERNAL PROVIDER as a user, WITH SID as a service principal;
+  INGESTION-ENGINE workspace identity user (WITH SID by default whenever bootstrap resolved the identity app id;
   override with $env:WB_CREATE_USER_MODE = 'external_provider' | 'sid').
+  Sign-in: az login. Keep your own account OUT of the SQL consumers group (DENY on schema sec, error 373).
 
 .EXAMPLE
   ./deploy/sql/deploy_sql.ps1 -Env DEV
@@ -114,12 +115,13 @@ if ($DoWb) {
     Publish-Dacpac $WbDacpac $WbServer $WbDb $extra
 
     if (-not $SkipWritebackGrants) {
+        $appId = "$($r.workspaces.ingestion_engine.identity.applicationId)"
         $mode = $env:WB_CREATE_USER_MODE
         if (-not $mode) {
-            $acct = (az account show --query user.type -o tsv 2>$null)
-            $mode = if ($acct -eq 'servicePrincipal') { 'sid' } else { 'external_provider' }
+            # WITH SID needs no directory lookup and works for users and service principals (Dec 1 2026: FROM EXTERNAL
+            # PROVIDER failed for a user without Directory Readers). external_provider only when the app id is unknown.
+            $mode = if ($appId) { 'sid' } else { 'external_provider' }
         }
-        $appId = "$($r.workspaces.ingestion_engine.identity.applicationId)"
         Write-Host "== writeback grants for $(Get-WbCfg 'identity_name') (CreateUserMode=$mode) =="
         & $Python $RunSql --env $Env --target sqldb_writeback --file 'src/writeback-db/post-deploy/grant_writeback_identity.sql' `
             --var "IdentityName=$(Get-WbCfg 'identity_name')" --var "IdentityAppId=$appId" --var "CreateUserMode=$mode" `

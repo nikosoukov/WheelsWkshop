@@ -1,5 +1,7 @@
 # Wheels × Microsoft Fabric — Fuel domain build day: demo runbook
 
+> **Demo day:** run the demos from [`docs/DEMO-SCRIPT.md`](DEMO-SCRIPT.md) (step-by-step, expected results and the reason for each step). Deployment errors and fixes: `docs/DEPLOYMENT.md` §11.
+
 **Wednesday, December 2, 2026 · on site, Schaumburg IL · all times Central Time (CST, UTC-6)**
 **Goal of the day: “Fuel domain, end to end, working by 16:00”**: Silver → Gold warehouse → Direct Lake semantic model → report, orchestrated from metadata, secured, and deployed DEV → QA from Git.
 **Plus (BUILD 4, D10):** writeback from the Fabric **Bronze** layer to a SQL Server-type database — check 9 “a Bronze change lands in the SQL database exactly once” (`docs/WRITEBACK.md`).
@@ -59,7 +61,7 @@ Buffer: BUILD 1 ends at 11:45 (15 min buffer before lunch). If a demo overruns, 
 
 **Data state for the morning (DEV) — “clean slate + batch 1 loaded into Silver only”**
 - [ ] `nb_seed_silver_fuel` batch=1 (reset=True if re-preparing) → ~50,000 transactions in `lh_silver`.
-- [ ] Bootstrap shortcuts step done after the seed (`--steps shortcuts,resolve`); `lh_silver_sc` shows 6 tables.
+- [ ] Bootstrap shortcuts step done after the seed (`--steps items,shortcuts,resolve`); `lh_silver_sc` shows 6 tables.
 - [ ] Silver readiness set (notebook template cell, or `src/control-db/seed/demo_mark_silver_ready.sql`).
 - [ ] Gold is **empty** (fresh `wh_gold` publish) so D3/D4 start from zero. Keep a **pre-loaded backup** of the same state in QA (see recovery plans).
 - [ ] Dry run once end-to-end the evening before: orchestrator run → `tests/run_smoke_tests.py --env DEV` → all PASS/SKIP.

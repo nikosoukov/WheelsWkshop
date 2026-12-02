@@ -62,7 +62,7 @@ def render(entries, extra=None) -> str:
         if "item_type" in e:
             it = e["item_type"]
             out.append(f"    item_type: {'[' + ', '.join(q(x) for x in it) + ']' if isinstance(it, list) else q(it)}\n")
-    if extra:
+    if extra and extra["semantic_model_binding"]["models"][0]["connection_id"]:
         smb = extra["semantic_model_binding"]["models"][0]
         out.append("\nsemantic_model_binding:\n  models:\n")
         out.append(f"    - semantic_model_name: {q(smb['semantic_model_name'])}\n      connection_id:\n")
@@ -103,7 +103,7 @@ def build(cfg) -> dict[str, str]:
               "SemanticModel", "OneLake URL of wh_gold: item id"),
     ], extra={"semantic_model_binding": {"models": [{
         "semantic_model_name": "sm_fuel",
-        "connection_id": per_env(cfg, conn(cfg, "sm_fuel_fixed_identity"))}]}})
+        "connection_id": {e: v for e, v in per_env(cfg, conn(cfg, "sm_fuel_fixed_identity")).items() if not is_placeholder(v)}}]}})
 
     files["src/fabric/report-data-standard/parameter.yml"] = render([
         entry(P("P_WS_INGESTION"), per_env(cfg, lambda e: f"$workspace.{ing_ws(e)}.$id"),

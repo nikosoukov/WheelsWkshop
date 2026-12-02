@@ -48,8 +48,8 @@ def main() -> int:
     interval = int(args.interval or wb.get("schedule_interval_minutes") or 60)
     enabled = bool(args.enable)
 
-    from azure.identity import DefaultAzureCredential
-    client = FabricClient(DefaultAzureCredential(), dry_run=args.dry_run)
+    from common.fabric_sql import get_credential  # Azure CLI by default (KIT_CREDENTIAL=default to change)
+    client = FabricClient(get_credential(), dry_run=args.dry_run)
 
     ws_id = None
     if resolved_path(args.env).exists():

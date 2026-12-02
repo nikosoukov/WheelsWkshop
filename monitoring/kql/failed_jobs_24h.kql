@@ -1,7 +1,8 @@
 // Failed Fabric jobs in the last 24 hours (workspace monitoring Eventhouse, table ItemJobEventLogs).
 // VERIFY table/column names in your workspace monitoring database before relying on this query.
+let window = 24h;   // demo day: set 8h so the evening rehearsal failures do not show
 ItemJobEventLogs
-| where Timestamp > ago(24h)
+| where Timestamp > ago(window)
 | where JobStatus == "Failed"
 | project Timestamp, WorkspaceName, ItemKind, ItemName, JobType, JobInvokeType, JobStartTime, JobEndTime,
           DurationSec = DurationMs / 1000.0, ExecutingPrincipalType, JobInstanceId

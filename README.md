@@ -1,5 +1,7 @@
 # Wheels Fuel E2E kit — Microsoft Fabric build day (December 2, 2026)
 
+> **Demo day:** run the demos from [`docs/DEMO-SCRIPT.md`](docs/DEMO-SCRIPT.md). Deployment errors met on the first tenant and their fixes: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §11.
+
 > **Disclaimer — illustrative names and synthetic data; validate in DEV before use; not Wheels’ actual model.**
 > All clients, vehicles, drivers, merchants and transactions are generated and fictitious. Workspace and item names follow the tiered
 > design discussed in November 2026. Partner-built Bronze/Silver (Trility) is represented by a demo stand-in.
@@ -60,7 +62,7 @@ bash deploy/sql/deploy_sql.sh DEV            # PowerShell: ./deploy/sql/deploy_s
 python deploy/cicd/deploy_items.py --env DEV --include-demo
 
 # 5. demo tenant: seed Silver (run nb_seed_silver_fuel with batch=1), then create shortcuts + resolve
-python deploy/bootstrap/bootstrap_fabric.py --env DEV --steps shortcuts,resolve
+python deploy/bootstrap/bootstrap_fabric.py --env DEV --steps items,shortcuts,resolve
 
 # 6. manual grants (docs/PLACEHOLDERS.md section C) + demo entitlements for the two test users
 bash deploy/sql/deploy_sql.sh DEV --target wh_gold --seed-security --skip-build

@@ -29,15 +29,22 @@ and explicit publish options (`DropObjectsNotInSource=False`, `IgnorePermissions
 `BlockOnPossibleDataLoss=True`).
 
 ### Order of a full environment build
+0. Laptop: `az login`; on Windows PowerShell 7 activate the venv. The kit signs in with the **Azure CLI** by default
+   (section 9) — no `AZURE_TOKEN_CREDENTIALS` needed any more on Azure Arc-enabled machines.
 1. `python deploy/bootstrap/bootstrap_fabric.py --env DEV` (creates everything; shortcuts warn until Silver exists)
-2. Create the 4 connections, fill `config/environments.yml`, `python deploy/cicd/generate_parameter_files.py`
-3. `bash deploy/sql/deploy_sql.sh DEV` (or `./deploy/sql/deploy_sql.ps1 -Env DEV`)
+2. Create the 4 connections (**types and auth in section 4**), fill `config/environments.yml`,
+   `python deploy/cicd/generate_parameter_files.py`
+3. `bash deploy/sql/deploy_sql.sh DEV --seed-security` (or `./deploy/sql/deploy_sql.ps1 -Env DEV -SeedSecurity`) — your account
+   must **not** be in the SQL consumers group (the script now stops early if it is)
 4. `python deploy/cicd/deploy_items.py --env DEV --include-demo`
-5. Demo tenant: run `nb_seed_silver_fuel` (batch=1), then `bootstrap_fabric.py --env DEV --steps shortcuts,resolve`
-6. Manual grants (docs/PLACEHOLDERS.md section C), `deploy_sql.sh DEV --target wh_gold --seed-security`
+5. Demo tenant: run `nb_seed_silver_fuel` (batch=1), then `bootstrap_fabric.py --env DEV --steps items,shortcuts,resolve`
+   (expect six `shortcut Tables/dbo/<table> ok` lines), then mark Silver ready (`src/control-db/seed/demo_mark_silver_ready.sql`)
+6. Manual one-time steps: section 10 checklist (shares, ReadAll, ClientScope members, monitoring, backup report, test users)
 7. Run `pl_gold_orchestrator`; `python tests/run_smoke_tests.py --env DEV --rerun --check-shortcuts --writeback`
-8. Writeback: Notebook activity connection (workspace identity) in `pl_writeback`; `set_writeback_schedule.py --env DEV`;
-   `nb_seed_bronze_fuel` batch=reset then 1; rehearse with `tests/writeback/run_writeback_check.py --env QA --reset`
+8. Writeback: `python demos/D10/d10_prepare.py --env DEV --yes` (or the individual steps in section 8);
+   rehearse with `tests/writeback/run_writeback_check.py --env QA --reset`
+
+Errors met during the first tenant deployment and their fixes: section 11.
 
 ## 2. Deployment pipelines vs fabric-cicd
 
@@ -71,10 +78,10 @@ paste the ids into `config/environments.yml`, regenerate `parameter.yml`.
 
 | Connection | Type | Auth | Used by |
 |---|---|---|---|
-| sqldb_control | SQL database (Fabric) | Workspace identity of REPORT-ENGINE | pipelines (Lookup / Stored procedure) |
-| wh_gold | Warehouse | Workspace identity of REPORT-ENGINE (member of `rls_bypass`) | pipelines |
-| powerbi | Power BI semantic model refresh | Workspace identity / SP | `refresh_sm_fuel` activity |
-| sm_fuel fixed identity | cloud connection for Direct Lake (OneLake) | Workspace identity of REPORT-BI-STANDARD or SP, **SSO off** | `semantic_model_binding` |
+| sqldb_control | SQL database (Fabric) | **Organizational account (OAuth 2.0)**; pipeline Lookup / Stored procedure on this connector support no other auth | pipelines (Lookup / Stored procedure) |
+| wh_gold | Warehouse | **Organizational account (OAuth 2.0)**, same reason; the account must be a member of `rls_bypass` | pipelines |
+| powerbi | **Create it from the activity itself**: pl_gold_orchestrator → if_run_failed → False → refresh_sm_fuel → Settings → Connection → **+ New** | OAuth 2.0 (or Service principal) | `refresh_sm_fuel` activity. Do NOT create it from Manage connections as "Power BI semantic models": that kind (PowerBIDatasets) is rejected at run time with "PowerBIDatasets Connector kind is not valid for PBISemanticModelRefresh Activity". The connection holds only credentials, so one connection can serve DEV and QA. |
+| sm_fuel fixed identity | **Azure Data Lake Storage Gen2** pointing at OneLake (`https://onelake.dfs.fabric.microsoft.com`, path `/<workspace>/<wh_gold item>`) | Workspace identity of REPORT-BI-STANDARD or SP, **SSO off** | `semantic_model_binding` (there is no "Direct Lake" connection type in the list) |
 
 ## 5. External API-sourced data across environments
 
@@ -124,3 +131,47 @@ Record the mapping in `config/environments.yml → kit.audit_columns`.
 - **On premises**: `pl_writeback_copy` (Copy via on-premises data gateway + the same MERGE procedure); one gateway per Copy
   activity; publish the same dacpac to SQL Server 2017+.
 - Details, expected numbers and what is not validated: `docs/WRITEBACK.md`.
+
+## 9. Presenter laptop sign-in
+
+- Every script signs in with the **Azure CLI** (`az login`; `azure/login` OIDC in GitHub Actions; AzureCLI@2 in Azure DevOps).
+- `DefaultAzureCredential` is opt-in: `KIT_CREDENTIAL=default`. Reason: on an Azure Arc-enabled (or Azure-hosted) laptop its
+  managed-identity probe answers first and fails before it ever reaches `az login`.
+- `deploy_items.py` now defaults to `--credential cli`.
+- New PowerShell window: `cd <kit>; .\.venv\Scripts\Activate.ps1` — nothing else to set.
+
+## 10. Post-deployment manual checklist (per environment)
+
+| # | Step | Where | Why |
+|---|---|---|---|
+| 1 | Share `wh_gold` → `grp-fabric-<env>-sql-consumers`, **Read** only (no extra boxes) | wh_gold → Share | SQL users reach only the `rpt_fuel` contract; warehouse RLS applies |
+| 2 | **ReadAll** on `wh_gold` for the REPORT-BI-STANDARD workspace identity | wh_gold → Manage permissions | `sm_fuel` reads OneLake with that fixed identity (SSO off) |
+| 3 | **ReadAll** on `lh_silver` for the REPORT-ENGINE workspace identity | lh_silver → Manage permissions | the Gold procs read Silver through the `lh_silver_sc` shortcuts |
+| 4 | `sm_fuel` → Security → **ClientScope** → add `grp-fabric-<env>-fuel-readers` | semantic model | role members are not source-controlled; RLS applies to Viewers only |
+| 5 | `sm_fuel` → Settings → Gateway and cloud connections → mapped to `<ENV>-sm_fuel` | semantic model | fabric-cicd binds it when the connection id is in config; check once |
+| 6 | Workspace monitoring: REPORT-ENGINE → Monitoring → Eventhouse in this item → **turn on collection**; INGESTION-ENGINE → send to the REPORT-ENGINE item | workspace settings | collection starts only when turned on; one database for Gold and writeback failures |
+| 7 | Backup report `rpt_fuel_overview_backup` (5 visuals, `docs/DEMO-SCRIPT.md` P5) | REPORT-BI-STANDARD | the kit ships the model only (the report is built live in D7); D8 test users need a report |
+| 8 | Test users A/B: in fuel-readers + sql-consumers, **not** engineers, MFA done; `sec.user_client` has their lower-case UPNs | Entra + wh_gold | D8 proves one entitlement table drives SQL and Power BI RLS |
+| 9 | Presenter in `grp-fabric-<env>-engineers` (member of `rls_bypass`), **not** in sql-consumers | Entra | whole-table checks and smoke tests see every row; DENY on `sec` never hits you |
+| 10 | Optional: `pl_writeback` Notebook activity → Connection = workspace identity | pipeline | only if D10 runs through the pipeline rather than the notebook |
+
+## 11. Troubleshooting — errors met during the first tenant deployment (Dec 1, 2026)
+
+| Symptom | Cause | Fix (status in this kit) |
+|---|---|---|
+| Python scripts fail to get a token on the presenter laptop (managed identity / Arc endpoint errors) | `DefaultAzureCredential` tries the Arc managed identity first | Kit now uses the Azure CLI by default (section 9) |
+| `sqldb_writeback.sqlproj(13,43): error MSB4025 An XML comment cannot contain '--'` | a command-line flag inside an XML comment | Fixed in the project file |
+| `The SELECT permission ... was denied on the object 'user_client' ... schema 'sec'. (373)` during `-SeedSecurity` | signed-in account is in the SQL consumers group (DENY on schema `sec` beats workspace Admin) | Leave the consumers group, `az logout; az login`, resume with `-Target wh_gold -SeedSecurity -SkipBuild`. `run_sql.py` now checks membership first and prints this hint |
+| `connection_id for environment 'PROD' is not a valid GUID: '<PROD_CONN_SM_FUEL_ID>'` | fabric-cicd validates every environment listed in `semantic_model_binding` | Fixed: environments with a placeholder connection are left out of the binding |
+| `The 'Gallons' measure cannot be created because a column with the same name already exists` | measure and column names are case-insensitive in a model | Fixed: measure renamed **Total Gallons** (Avg Price per Gallon updated) |
+| No "Direct Lake" type when creating the `sm_fuel` connection | Direct Lake on OneLake uses a storage connection | **Azure Data Lake Storage Gen2**, `https://onelake.dfs.fabric.microsoft.com`, path `/<workspace>/<wh_gold item>`, workspace identity, SSO off (section 4) |
+| `lkp_run_start` stays **Queued** | Lookup / Stored procedure on SQL database and Warehouse connectors accept only Organizational account | Switch `sqldb_control` and `wh_gold` connections to **OAuth 2.0** (section 4) |
+| `nb_refresh_sql_endpoint`: `DeltaTableNotFound ... Tables\dbo\<table>\_delta_log` for 6 tables | the `lh_silver_sc` shortcuts were never created (`--steps shortcuts` alone skipped the lakehouse lookup) | Fixed in bootstrap; use `--steps items,shortcuts,resolve` after the Silver seed |
+| Every shortcut line says `PLAN` and none is created | same as above | Same fix; bootstrap now warns `Shortcut ... NOT created` |
+| `FileNotFoundError` from `run_sql.py` | the script file does not exist (paths are relative to the kit root) | `run_sql.py` now says so explicitly |
+| `PowerBIDatasets Connector kind is not valid for PBISemanticModelRefresh Activity` | the refresh connection was created as "Power BI semantic models" in Manage connections | Create it with **+ New** inside `refresh_sm_fuel` → Settings → Connection (OAuth 2.0), paste its id as `connections.powerbi` (section 4) |
+| Writeback grant fails creating the identity user (`FROM EXTERNAL PROVIDER`) | the signed-in user cannot read the directory | Kit now uses `WITH SID` by default when the identity app id is resolved |
+| Test user sees **all** clients | user is Contributor+ on the BI workspace or in the engineers group | Viewer only, not in engineers |
+| Test user sees **nothing** | `SELECT USER_NAME()` differs from the stored UPN | store the lower-case UPN in `sec.user_client` |
+| A redeploy deletes a report built in the service (`rpt_fuel_overview`) | the unpublish protection treated every `rpt_fuel*` item as kit-owned, but the kit ships no report | Fixed: only `sm_fuel` is kit-owned in REPORT-BI-STANDARD; service-built reports are never unpublished |
+| Test users see everything / ClientScope empty after a redeploy of `sm_fuel` | role members live in the service, not in the TMDL | re-add `grp-fabric-<env>-fuel-readers` to ClientScope after any `sm_fuel` redeploy |

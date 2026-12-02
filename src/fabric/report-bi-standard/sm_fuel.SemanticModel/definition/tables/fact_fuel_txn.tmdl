@@ -6,11 +6,11 @@ table fact_fuel_txn
 		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
 		displayFolder: Fuel
 
-	measure 'Gallons' = CALCULATE ( SUM ( fact_fuel_txn[gallons] ), KEEPFILTERS ( fact_fuel_txn[is_deleted] = FALSE () ) )
+	measure 'Total Gallons' = CALCULATE ( SUM ( fact_fuel_txn[gallons] ), KEEPFILTERS ( fact_fuel_txn[is_deleted] = FALSE () ) )
 		formatString: #,0.0
 		displayFolder: Fuel
 
-	measure 'Avg Price per Gallon' = DIVIDE ( [Fuel Spend], [Gallons] )
+	measure 'Avg Price per Gallon' = DIVIDE ( [Fuel Spend], [Total Gallons] )
 		formatString: \$#,0.000
 		displayFolder: Fuel
 

@@ -40,7 +40,9 @@ FOLDERS = [
     ("report_data_standard", "src/fabric/report-data-standard", ["Lakehouse"],
      r"^(?!lh_silver_sc$).*", "shortcuts"),
     ("report_bi_standard", "src/fabric/report-bi-standard", ["SemanticModel", "Report"],
-     r"^(?!(sm_fuel|rpt_fuel)).*", "always"),
+     # Only sm_fuel is kit-owned. Reports built in the service (rpt_fuel_overview in D7, rpt_fuel_overview_backup)
+     # are NOT in the repository, so they must never be unpublished as orphans by a redeploy (D9).
+     r"^(?!sm_fuel$).*", "always"),
     ("report_engine", "src/fabric/report-engine", ["Notebook", "DataPipeline"],
      r"^(?!(pl_gold_|nb_refresh_sql_endpoint$|nb_migrate_control_tables$)).*", "always"),
     ("ingestion_engine", "src/fabric/demo-ingestion", ["Lakehouse", "Notebook"],
@@ -73,7 +75,7 @@ def main() -> int:
     ap.add_argument("--skip-writeback", action="store_true", help="do not deploy src/fabric/ingestion-writeback")
     ap.add_argument("--no-unpublish", action="store_true", help="skip unpublish_all_orphan_items")
     ap.add_argument("--only", help="comma list of workspace keys to deploy")
-    ap.add_argument("--credential", choices=["cli", "default"], default="default",
+    ap.add_argument("--credential", choices=["cli", "default"], default="cli",
                     help="cli = AzureCliCredential (after azure/login OIDC in CI), default = DefaultAzureCredential")
     args = ap.parse_args()
 
@@ -111,7 +113,8 @@ def main() -> int:
     from fabric_cicd import (FabricWorkspace, append_feature_flag, publish_all_items,
                              unpublish_all_orphan_items)
 
-    credential = AzureCliCredential() if args.credential == "cli" else DefaultAzureCredential()
+    # cli is the default: DefaultAzureCredential fails first on Azure Arc-enabled laptops (managed-identity probe)
+    credential = AzureCliCredential(process_timeout=60) if args.credential == "cli" else DefaultAzureCredential()
     if args.with_shortcuts:
         append_feature_flag("enable_shortcut_publish")
 

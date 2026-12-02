@@ -19,8 +19,19 @@ _VAR = re.compile(r"\$\((\w+)\)")
 
 
 def get_credential():
-    from azure.identity import DefaultAzureCredential
-    return DefaultAzureCredential(exclude_interactive_browser_credential=False)
+    """Credential used by every kit script.
+
+    Default = Azure CLI: `az login` on a laptop, `azure/login` (OIDC) in GitHub Actions, AzureCLI@2 in Azure DevOps.
+    DefaultAzureCredential is opt-in (KIT_CREDENTIAL=default): on Azure Arc-enabled or Azure-hosted machines its
+    managed-identity probe answers first and fails before it reaches `az login` (presenter laptop, Dec 1 2026).
+    With KIT_CREDENTIAL=default, azure-identity also honours AZURE_TOKEN_CREDENTIALS.
+    """
+    import os
+    if os.environ.get("KIT_CREDENTIAL", "cli").strip().lower() == "default":
+        from azure.identity import DefaultAzureCredential
+        return DefaultAzureCredential()
+    from azure.identity import AzureCliCredential
+    return AzureCliCredential(process_timeout=60)
 
 
 def connect(server: str, database: str, credential=None, timeout: int = 60):

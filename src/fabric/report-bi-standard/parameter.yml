@@ -16,11 +16,3 @@ find_replace:
       QA: "$workspace.QA-Shared-REPORT-DATA-STANDARD.$items.Warehouse.wh_gold.$id"
       PROD: "$workspace.PROD-Shared-REPORT-DATA-STANDARD.$items.Warehouse.wh_gold.$id"
     item_type: "SemanticModel"
-
-semantic_model_binding:
-  models:
-    - semantic_model_name: "sm_fuel"
-      connection_id:
-        DEV: "<DEV_CONN_SM_FUEL_ID>"
-        QA: "<QA_CONN_SM_FUEL_ID>"
-        PROD: "<PROD_CONN_SM_FUEL_ID>"

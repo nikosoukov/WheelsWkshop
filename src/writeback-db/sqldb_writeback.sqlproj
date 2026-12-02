@@ -10,7 +10,7 @@
   SQL Server 2017+ (CONCAT_WS, DATEDIFF_BIG, HASHBYTES SHA2_256) for the on-premises low-code path.
 
   Build:   dotnet build sqldb_writeback.sqlproj -c Release  ->  bin/Release/sqldb_writeback.dacpac
-  Publish: deploy/sql/deploy_sql.sh <ENV> --target sqldb_writeback   (or deploy_sql.ps1 -Target sqldb_writeback)
+  Publish: deploy_sql.ps1 -Env <ENV> -Target sqldb_writeback   (or deploy_sql.sh <ENV> with the target option; no double dash allowed in an XML comment)
   Grants:  post-deploy/grant_writeback_identity.sql (run by deploy_sql.*, needs an Entra admin connection)
 -->
 <Project DefaultTargets="Build">

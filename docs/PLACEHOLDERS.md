@@ -14,10 +14,10 @@ All in `config/environments.yml` (no secrets there):
 | `environments.<ENV>.capacity_id` / `regulated_capacity_id` | Fabric capacity ids | Fabric admin portal / `GET /v1/capacities` |
 | `environments.<ENV>.groups.*.object_id` (+ names) | `grp-fabric-<env>-engineers`, `-fuel-readers`, `-sql-consumers` | Entra |
 | `environments.<ENV>.deployment_sp.app_id / object_id / display_name` | deployment service principal | Entra app registration |
-| `environments.<ENV>.connections.sqldb_control` | Fabric connection (SQL database in Fabric) used by pipelines, auth = REPORT-ENGINE workspace identity | Manage connections and gateways → connection settings → id |
-| `environments.<ENV>.connections.wh_gold` | Fabric connection (Warehouse) used by pipelines, same identity | idem |
-| `environments.<ENV>.connections.powerbi` | Power BI connection for the semantic model refresh activity | idem |
-| `environments.<ENV>.connections.sm_fuel_fixed_identity` | cloud connection bound to `sm_fuel` (OneLake / ADLS-type, workspace identity or SP, **SSO off**) | idem |
+| `environments.<ENV>.connections.sqldb_control` | Fabric connection (SQL database in Fabric) used by pipeline Lookup / Stored procedure, auth = **Organizational account (OAuth 2.0)** | Manage connections and gateways → connection settings → id |
+| `environments.<ENV>.connections.wh_gold` | Fabric connection (Warehouse) used by pipelines, auth = **Organizational account (OAuth 2.0)** | idem |
+| `environments.<ENV>.connections.powerbi` | Power BI connection for the semantic model refresh activity: create it with **+ New** inside the refresh_sm_fuel activity settings (a "Power BI semantic models" connection made in Manage connections is the wrong kind) | pipeline JSON view → `externalReferences.connection`, or Manage connections → settings → id |
+| `environments.<ENV>.connections.sm_fuel_fixed_identity` | cloud connection bound to `sm_fuel`: type **Azure Data Lake Storage Gen2**, server `https://onelake.dfs.fabric.microsoft.com`, path `/<workspace>/<wh_gold item>`, workspace identity or SP, **SSO off** | idem |
 | `environments.<ENV>.sql.etl_principal_name` | display name of the identity that runs the procs (workspace identity name = REPORT-ENGINE workspace name) | derived |
 | `environments.<ENV>.sql.test_user_a / test_user_b` | UPNs of the two RLS test users | Entra |
 | `src/control-db/seed/control_seed_fuel.sql` `<OWNER_MASTERDATA>`, `<OWNER_FUEL>` | entity owners | Wheels |
@@ -75,18 +75,18 @@ If someone edits a pipeline or the model in a Git-synced DEV workspace, real IDs
 
 ## C. Manual one-time steps (no public API used by the kit)
 
-1. Share `wh_gold` with `grp-fabric-<env>-sql-consumers`: **Read** only.
+1. Share `wh_gold` with `grp-fabric-<env>-sql-consumers`: **Read** only. Keep the presenter / engineers **out** of that group: `05_roles_and_grants.sql` DENIES it schema `sec`, and DENY wins over workspace Admin (error 373 on `sec.user_client`).
 2. Grant **ReadAll** on `wh_gold` to the `sm_fuel` fixed identity (REPORT-BI-STANDARD workspace identity or SP).
 3. Grant **ReadAll** on `lh_silver` to the REPORT-ENGINE workspace identity (it reads Silver through shortcuts).
-4. Create the four Fabric connections per environment and paste their ids.
+4. Create the four Fabric connections per environment and paste their ids — types and auth in `docs/DEPLOYMENT.md` §4 (the Power BI refresh connection is created with **+ New** inside the `refresh_sm_fuel` activity).
 5. Add `grp-fabric-<env>-fuel-readers` to the `ClientScope` role of `sm_fuel` after the first deployment.
-6. Workspace monitoring: enable “Log workspace activity” on REPORT-ENGINE (creates the monitoring Eventhouse).
+6. Workspace monitoring: REPORT-ENGINE → Workspace settings → **Monitoring** → send data to the Eventhouse in this Monitoring Item → turn on data collection; INGESTION-ENGINE → same, **send to the Eventhouse in another Monitoring Item** (the REPORT-ENGINE one). Collection starts only when it is turned on — do it the evening before.
 7. Writeback: in `pl_writeback`, Notebook activity → Settings → **Connection = workspace identity** of INGESTION-ENGINE (tenant
    setting “Service principals can call Fabric public APIs” on); commit the Git-synced JSON and run `check_placeholders.py --fix`.
 8. Writeback grants: on Azure SQL you (or the deployment SP) must be in the server's Entra admin group to run the grant script;
    if a service principal must use `FROM EXTERNAL PROVIDER`, give the server identity Directory Readers (the kit avoids this by
    using `WITH SID` when signed in as a service principal). On SQL database in Fabric, `FROM EXTERNAL PROVIDER` needs the
-   signed-in user in Directory Readers; otherwise set `WB_CREATE_USER_MODE=sid` for `deploy_sql.*`.
+   signed-in user in Directory Readers; the kit therefore uses `WITH SID` by default whenever bootstrap resolved the identity app id (override `WB_CREATE_USER_MODE=external_provider`).
 9. Writeback on-premises (optional): create the SQL Server connection on the on-premises data gateway, paste its id into
    `writeback.connections.onprem_sql_gateway`, regenerate parameter files, redeploy.
 10. Writeback schedule: `python deploy/cicd/set_writeback_schedule.py --env <ENV>` (created **disabled**; `--enable` after the demo).

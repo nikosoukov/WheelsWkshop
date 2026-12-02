@@ -90,10 +90,10 @@ environments:
       display_name: "<DEPLOY_SP_DISPLAY_NAME>"
     # Fabric connections are NOT source-controlled: create them once per env (docs/DEPLOYMENT.md) and paste the IDs.
     connections:
-      sqldb_control: "<DEV_CONN_SQLDB_CONTROL_ID>"          # SQL database (Fabric) connection, auth = workspace identity of REPORT-ENGINE
-      wh_gold: "<DEV_CONN_WH_GOLD_ID>"                      # Warehouse connection, auth = workspace identity of REPORT-ENGINE
-      powerbi: "<DEV_CONN_POWERBI_ID>"                      # Power BI semantic model refresh connection
-      sm_fuel_fixed_identity: "<DEV_CONN_SM_FUEL_ID>"       # cloud connection for sm_fuel Direct Lake (SSO OFF)
+      sqldb_control: "<DEV_CONN_SQLDB_CONTROL_ID>"          # SQL database (Fabric) connection, auth = Organizational account (OAuth 2.0)
+      wh_gold: "<DEV_CONN_WH_GOLD_ID>"                      # Warehouse connection, auth = Organizational account (OAuth 2.0)
+      powerbi: "<DEV_CONN_POWERBI_ID>"                      # create via + New inside the refresh_sm_fuel activity (NOT 'Power BI semantic models' in Manage connections)
+      sm_fuel_fixed_identity: "<DEV_CONN_SM_FUEL_ID>"       # ADLS Gen2 connection to OneLake for sm_fuel (SSO OFF)
     sql:
       etl_principal_name: "DEV-Shared-REPORT-ENGINE"        # display name of the identity that runs the procs (workspace identity name = workspace name)
       test_user_a: "<TEST_USER_A_UPN>"

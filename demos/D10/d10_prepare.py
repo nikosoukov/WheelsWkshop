@@ -102,13 +102,11 @@ def grants_command(env: str, cfg: dict, dry_run: bool) -> list[str]:
     if resolved_path(env).exists():
         app_id = (((load_resolved(env).get("workspaces") or {}).get("ingestion_engine") or {}).get("identity") or {}).get("applicationId") or ""
     mode = os.environ.get("WB_CREATE_USER_MODE", "")
-    if not mode:
-        if dry_run:
-            mode = "<auto: sid as service principal, external_provider as user>"
+    if not mode:  # WITH SID needs no directory lookup (users and service principals)
+        if dry_run and not app_id:
+            mode = "<auto: sid when the identity app id is known, else external_provider>"
         else:
-            acct = subprocess.run(["az", "account", "show", "--query", "user.type", "-o", "tsv"],
-                                  capture_output=True, text=True).stdout.strip()
-            mode = "sid" if acct == "servicePrincipal" else "external_provider"
+            mode = "sid" if app_id else "external_provider"
     if dry_run and not app_id:
         app_id = "<from config/resolved.<ENV>.json after bootstrap>"
     return [PY, "deploy/sql/run_sql.py", "--env", env, "--target", "sqldb_writeback",
@@ -205,7 +203,7 @@ def prechecks(args, cfg: dict, plan: list[Step]) -> list[tuple[str, str]]:
         if not shutil.which(tool):
             out.append(("WARN", f"tool not on PATH: {tool}"))
     if not args.dry_run and not shutil.which("az"):
-        out.append(("WARN", "Azure CLI not found: DefaultAzureCredential needs another sign-in method"))
+        out.append(("WARN", "Azure CLI not found: the kit signs in with az login by default (or set KIT_CREDENTIAL=default)"))
     return out
 
 

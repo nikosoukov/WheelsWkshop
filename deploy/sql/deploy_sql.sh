@@ -13,7 +13,7 @@
 # azure_sql adds /p:AllowIncompatiblePlatform=True (the dacpac targets SQL database in Fabric). Then
 # src/writeback-db/post-deploy/grant_writeback_identity.sql creates the INGESTION-ENGINE workspace identity user:
 # FROM EXTERNAL PROVIDER when you are signed in as a user, WITH SID (application id) when signed in as a service
-# principal (override: WB_CREATE_USER_MODE=external_provider|sid). Skip with --skip-writeback-grants.
+# principal; default WITH SID when the identity app id is resolved (override: WB_CREATE_USER_MODE=external_provider|sid). Skip with --skip-writeback-grants.
 #
 # Prereqs: .NET 8 SDK, SqlPackage (dotnet tool install -g microsoft.sqlpackage),
 #          Azure CLI logged in as the deployment service principal (or OIDC in CI),
@@ -156,7 +156,8 @@ if [[ $DO_WB -eq 1 ]]; then
     WB_APP_ID="$(json workspaces.ingestion_engine.identity.applicationId)"
     MODE="${WB_CREATE_USER_MODE:-}"
     if [[ -z "$MODE" ]]; then
-      if [[ "$(az account show --query user.type -o tsv 2>/dev/null)" == "servicePrincipal" ]]; then MODE=sid; else MODE=external_provider; fi
+      # WITH SID needs no directory lookup (users and service principals); external_provider only without the app id
+      if [[ -n "$WB_APP_ID" && "$WB_APP_ID" != "null" ]]; then MODE=sid; else MODE=external_provider; fi
     fi
     echo "== writeback grants for $WB_IDENTITY (CreateUserMode=$MODE) =="
     "$PY" "$KIT_ROOT/deploy/sql/run_sql.py" --env "$ENV_NAME" --target sqldb_writeback \

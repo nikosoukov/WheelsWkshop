@@ -23,7 +23,7 @@ actions with their numRecords statistics give the row count. If statistics are m
 row count falls back to the lakehouse SQL analytics endpoint (refreshMetadata for that table first, then COUNT_BIG(*)).
 The equivalent Spark checks for a notebook are in demos/D10/d10_bronze_checks.sql.
 
-Auth: azure-identity DefaultAzureCredential (az login). Scopes: Fabric API, OneLake storage, SQL database.
+Auth: Azure CLI sign-in (az login) by default; KIT_CREDENTIAL=default switches to DefaultAzureCredential. Scopes: Fabric API, OneLake storage, SQL database.
 """
 from __future__ import annotations
 

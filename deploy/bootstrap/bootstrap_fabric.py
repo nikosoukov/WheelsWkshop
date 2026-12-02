@@ -15,12 +15,12 @@ and writes config/resolved.<ENV>.json (IDs, SQL endpoints) used by every later s
 Usage
   python deploy/bootstrap/bootstrap_fabric.py --env DEV --dry-run      # read-only: show the plan
   python deploy/bootstrap/bootstrap_fabric.py --env DEV                # apply
-  python deploy/bootstrap/bootstrap_fabric.py --env DEV --steps shortcuts,resolve   # after the Silver seed
+  python deploy/bootstrap/bootstrap_fabric.py --env DEV --steps items,shortcuts,resolve   # after the Silver seed
   python deploy/bootstrap/bootstrap_fabric.py --env QA --resolve-only  # CI: only (re)write resolved.QA.json
   python deploy/bootstrap/bootstrap_fabric.py --env DEV --count-items  # 1,000-item limit check
   python deploy/bootstrap/bootstrap_fabric.py --env DEV --offline      # no API calls, print plan from config
 
-Auth: azure-identity DefaultAzureCredential (az login, managed identity, workload identity
+Auth: Azure CLI sign-in by default (az login / azure/login OIDC); KIT_CREDENTIAL=default switches to DefaultAzureCredential (managed identity, workload identity
 federation in CI, or AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_CLIENT_SECRET env vars).
 REST endpoints used (Fabric REST v1): POST /workspaces, POST /workspaces/{id}/assignToCapacity,
 GET|POST|PATCH /workspaces/{id}/roleAssignments, POST /workspaces/{id}/provisionIdentity,
@@ -270,12 +270,19 @@ class Bootstrap:
             found = next((i for i in self.client.list_all(f"workspaces/{src_ws}/lakehouses") if i["displayName"] == "lh_silver"), None)
             src_lh = found["id"] if found else None
             self.state["items"].setdefault("lh_silver", {"workspace": "ingestion_engine", "type": "lakehouses"})["id"] = src_lh
+        if not self.offline and (not dst_lh and dst_ws):  # --steps shortcuts without the items step: look lh_silver_sc up
+            found = next((i for i in self.client.list_all(f"workspaces/{dst_ws}/lakehouses") if i["displayName"] == "lh_silver_sc"), None)
+            dst_lh = found["id"] if found else None
+            self.state["items"].setdefault("lh_silver_sc", {"workspace": "report_data_standard", "type": "lakehouses"})["id"] = dst_lh
         for t in self.cfg["kit"]["silver_tables"]:
             path = f"Tables/{schema}" if schemas else "Tables"
             body = {"path": path, "name": t,
                     "target": {"oneLake": {"workspaceId": src_ws, "itemId": src_lh, "path": f"{path}/{t}"}}}
             if self.offline or not all([src_ws, src_lh, dst_ws, dst_lh]):
                 LOG.info("PLAN shortcut lh_silver_sc/%s/%s -> lh_silver/%s/%s", path, t, path, t)
+                if not self.offline:
+                    self.warn(f"Shortcut {t} NOT created: missing id (ingestion ws={src_ws}, lh_silver={src_lh}, "
+                              f"data ws={dst_ws}, lh_silver_sc={dst_lh})")
                 continue
             try:
                 self.client.request("POST", f"workspaces/{dst_ws}/items/{dst_lh}/shortcuts",
@@ -283,7 +290,7 @@ class Bootstrap:
                 LOG.info("shortcut %s/%s ok", path, t)
             except RuntimeError as exc:
                 self.warn(f"Shortcut {t} not created ({exc}). Load Silver first (nb_seed_silver_fuel batch=1), "
-                          "then rerun with --steps shortcuts,resolve")
+                          "then rerun with --steps items,shortcuts,resolve")
 
     def step_resolve(self) -> None:
         if self.offline:
@@ -368,8 +375,8 @@ def main() -> int:
     cfg = load_config()
     client = None
     if not args.offline:
-        from azure.identity import DefaultAzureCredential
-        client = FabricClient(DefaultAzureCredential(), dry_run=args.dry_run)
+        from common.fabric_sql import get_credential  # Azure CLI by default (KIT_CREDENTIAL=default to change)
+        client = FabricClient(get_credential(), dry_run=args.dry_run)
     b = Bootstrap(cfg, args.env, client, offline=args.offline)
 
     if args.count_items:
@@ -392,12 +399,16 @@ def main() -> int:
             getattr(b, f"step_{step}")()
     if "items" in steps and "shortcuts" in steps and not args.offline:
         LOG.info("Tip: shortcuts need the Silver tables to exist. On a new demo tenant: run nb_seed_silver_fuel batch=1, "
-                 "then rerun with --steps shortcuts,resolve")
+                 "then rerun with --steps items,shortcuts,resolve")
     LOG.info("Manual follow-ups (not automatable via public API at the time of writing):\n"
-             "  1) Share wh_gold with the SQL consumers group: Read only (no ReadData/ReadAll).\n"
+             "  1) Share wh_gold with the SQL consumers group: Read only (no ReadData/ReadAll). Keep your own account OUT of it.\n"
              "  2) Grant ReadAll on wh_gold to the sm_fuel fixed identity (REPORT-BI-STANDARD workspace identity or SP).\n"
              "  3) Grant ReadAll on lh_silver to the REPORT-ENGINE workspace identity (reads Silver through shortcuts).\n"
-             "  4) Create the Fabric connections listed in config (connections.*) and paste their IDs.\n"
+             "  4) Create the Fabric connections and paste their IDs (docs/DEPLOYMENT.md section 4): sqldb_control + wh_gold =\n"
+             "     Organizational account (OAuth 2.0); sm_fuel = Azure Data Lake Storage Gen2 on OneLake, SSO off;\n"
+             "     powerbi = '+ New' inside the refresh_sm_fuel activity (not 'Power BI semantic models').\n"
+             "  After deploy_items: sm_fuel ClientScope role <- fuel-readers group; workspace monitoring (docs/DEPLOYMENT.md 10).\n"
+             "  After the Silver seed: bootstrap_fabric.py --env <ENV> --steps items,shortcuts,resolve\n"
              "  5) Writeback: pl_writeback Notebook activity -> Settings -> Connection = workspace identity (after deploy_items);\n"
              "     azure_sql target: deploy/azure/deploy_writeback_hyperscale.sh; then deploy/sql/deploy_sql.sh <ENV> --target sqldb_writeback.")
     if b.state["warnings"]:
